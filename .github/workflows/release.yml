@@ -20,12 +20,18 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             archive: tar.gz
+            friendly: OpenBizStock-Linux
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             archive: tar.gz
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: zip
+            friendly: OpenBizStock-Windows
+          - os: macos-14
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            friendly: OpenBizStock-Mac
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -40,7 +46,7 @@ jobs:
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
-          name="openbizstock-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          name="${{ matrix.friendly || format('openbizstock-{0}-{1}', github.ref_name, matrix.target) }}"
           mkdir -p "dist/$name"
           cp "target/${{ matrix.target }}/release/openbizstock" "dist/$name/"
           cp README.md README.zh-CN.md LICENSE "dist/$name/"
@@ -50,7 +56,7 @@ jobs:
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $name = "openbizstock-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          $name = "OpenBizStock-Windows"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/openbizstock.exe" "dist/$name/"
           Copy-Item README.md, README.zh-CN.md, LICENSE "dist/$name/"
@@ -127,16 +133,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: "{*unknown*,*msvc*}"
+          pattern: "{*unknown*,*msvc*,*apple*,*Linux*,*Windows*,*Mac*}"
           merge-multiple: true
       - name: Checksums file
         shell: bash
         run: |
           cd artifacts
           cat *.sha256 > SHA256SUMS.txt
+          cd .. && sha256sum android/dist/OpenBizStock-Android.apk | sed 's|android/dist/||' >> artifacts/SHA256SUMS.txt
           ls -la
       - uses: softprops/action-gh-release@v2
         with:
@@ -167,3 +175,4 @@ jobs:
             artifacts/*.tar.gz
             artifacts/*.zip
             artifacts/SHA256SUMS.txt
+            android/dist/OpenBizStock-Android.apk

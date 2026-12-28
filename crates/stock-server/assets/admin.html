@@ -14,6 +14,15 @@
  button.ghost{background:#fff;color:#1d6b4f;border:1px solid #1d6b4f}
  input{padding:7px;border:1px solid #c9d2ca;border-radius:6px;width:340px;max-width:90%}
  .muted{color:#6b776e;font-size:13px} .err{color:#b3261e}
+ /* 窄屏自动变手机版式：窗口变窄即适配，无横向滚动 */
+ @media(max-width:640px){
+  main{padding:10px} .card{padding:12px;margin:10px 0;overflow-x:auto}
+  header{padding:12px 14px} header span{display:block;margin:2px 0 0}
+  input{width:100%;max-width:100%;margin:6px 0;min-height:44px}
+  button{min-height:44px;padding:10px 16px;margin:4px 2px}
+  table{font-size:13px} th,td{padding:6px 5px;white-space:nowrap}
+  pre{overflow-x:auto}
+ }
 </style></head><body>
 <header><b>OpenBizStock</b><span>OPEN 进销存 · 软件全公开，库存全私密</span></header>
 <main>
@@ -54,6 +63,30 @@ const OB_Q=[
  ['goal','最想先解决什么？',['查货准','少录单','备货不积压','经销商订货']],
 ];
 let obStep=0; const obAns={};
+function obChoice(){
+  $('ob-body').innerHTML='<p><b>两种开通方式，你选：</b></p>'+
+   '<button onclick="obStep=0;obRender()" style="margin:4px">自己配置，马上能用 · 免费</button>'+
+   '<button class="ghost" onclick="obAssisted()" style="margin:4px">让我们为你专门配置 · US$199</button>'+
+   '<p class="muted">自己配置永远免费：回答几个问题，AI 立即配好。专门配置 US$199 一次性：真人跟进、按行业配好、陪跑通第一单，配不好全额退，199 可抵扣以后付费版。先提交情况，我们 1 个工作日内联系确认后再付款。开源代码可查、数据在你自己机器、随时导出、AI 提议你确认才落账。</p>';
+}
+function obAssisted(){
+  $('ob-body').innerHTML='<p><b>专门配置 US$199</b>（先提交，真人 1 个工作日内联系确认后再付款；配不好全额退，可抵扣以后付费版）</p>'+
+   ['bizType|你是什么类型？（品牌商/经销商/批发/零售/工厂）','industry|什么行业？','warehouses|几个仓库？','goods|商品从哪来？（表格/别的系统/还没有）','pricing|价格怎么定？','goal|最想先解决什么？','contact|怎么联系你？（邮箱或电话）']
+   .map(s=>{const[k,l]=s.split('|');return '<p><label>'+l+'<br><input id="as-'+k+'" style="width:100%"></label></p>'}).join('')+
+   '<p><label><input type="checkbox" id="as-consent"> 我同意你们用上面信息联系我配置系统，只用于配置，不卖不共享，可要求删除。</label></p>'+
+   '<button onclick="obSubmit()">提交申请</button> <button class="ghost" onclick="obChoice()">返回</button><div id="as-msg" class="muted"></div>';
+}
+async function obSubmit(){
+  const d={source:'app-onboarding',consent:$('as-consent').checked};
+  for(const k of ['bizType','industry','warehouses','goods','pricing','goal','contact']) d[k]=$('as-'+k).value.trim();
+  if(!d.consent||!d.contact||!d.goal){$('as-msg').innerHTML='<span class="err">请填联系方式、最想解决的问题，并勾选同意。</span>';return;}
+  $('as-msg').textContent='提交中…';
+  try{
+    const r=await fetch('https://openbizstock.com/api/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+    if(!r.ok) throw new Error(r.status);
+    $('ob-body').innerHTML='<p><b>收到了。</b>真人会在 1 个工作日内联系你确认，确认后付款，或现在支付：<a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04" target="_blank">支付 US$199 配置费</a>。等待期间也可以先自己配置体验：</p><button onclick="obStep=0;obRender()">自己配置，马上能用 · 免费</button>';
+  }catch(e){$('as-msg').innerHTML='<span class="err">提交失败（需要联网），请到 openbizstock.com 提交，或先自己配置。</span>';}
+}
 function obRender(){
   if(obStep<OB_Q.length){
     const [k,q,opts]=OB_Q[obStep];
@@ -105,7 +138,7 @@ async function obApply(){
     refresh();
   }catch(e){ msg.innerHTML='<span class="err">配置失败：'+e.message+'。若系统已有租户，请在下方填 API Key 连接，或用 demo 命令重置演示。</span>'; }
 }
-if(!key){ $('onboard').style.display='block'; obRender(); }
+if(!key){ $('onboard').style.display='block'; obChoice(); }
 function table(rows,cols){
   if(!rows.length) return '<span class="muted">暂无数据</span>';
   return '<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+

@@ -42,6 +42,14 @@ img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
 footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
 footer a{color:var(--acc)}
 @media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}
+.dl .card{text-align:center}.dl a.cta{display:block;margin:10px 0 6px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+form.setup label{display:block;margin:10px 0 4px;font-weight:600}
+form.setup input,form.setup select{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
+@media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -52,7 +60,7 @@ footer a{color:var(--acc)}
 <div class="hero">
 <h1>Inventory software designed for AI,<br>ready for robots</h1>
 <p class="sub">Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era. Open the software and AI asks what type of business you are and what problem you want solved first — then it configures the system for you.</p>
-<a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases">Download v0.1.7</a>
+<a class="cta" href="#download">Download (Windows / Mac / Android / Linux)</a>
 <a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">View on GitHub</a>
 <div class="ladder">
 <div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10%.</p></div>
@@ -84,9 +92,53 @@ footer a{color:var(--acc)}
 <section id="mcp"><h2>MCP-first: six tools, read + propose</h2>
 <p>Any MCP client — Muse, ChatGPT or your own agent — can use <code>search_items</code>, <code>get_availability</code>, <code>get_order</code> and <code>list_proposals</code> to read, and <code>propose_order</code> and <code>propose_stock_adjustment</code> to propose. Confirmation is never in MCP; a human confirms in the admin console. Tokens are bound to tenant and user, and every call is audited.</p></section>
 
+
+<section id="download"><h2>Download (direct, no GitHub digging)</h2>
+<div class="dl">
+<div class="card"><h3>🪟 Windows</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Windows.zip">Download for Windows</a><p class="cap">2.6 MB · unzip, double-click openbizstock.exe</p></div>
+<div class="card"><h3>🍎 Mac</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Mac.zip">Download for Mac</a><p class="cap">2.3 MB · Apple Silicon, follow the included start guide</p></div>
+<div class="card"><h3>🤖 Android</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Android.apk">Download for Android</a><p class="cap">5.1 MB · tap to install (allow unknown apps), full software on your phone. Trial signing.</p></div>
+<div class="card"><h3>🐧 Linux server</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Linux.tar.gz">Download for Linux</a><p class="cap">2.6 MB · unzip, run ./openbizstock demo</p></div>
+</div>
+<p class="cap">No iPhone app yet: run it on a computer or Android, open the admin console in your phone browser to check stock and confirm proposals.</p>
+</section>
+<section id="setup"><h2>Two ways to start</h2>
+<div class="choice">
+<div class="card"><h3>Set it up yourself, use it now · Free</h3><p>Download, open, AI asks what type of business you are and what you need, then configures everything.</p><a class="cta" href="#download">Download</a></div>
+<div class="card"><h3>We configure it for you · US$199</h3><p>One-time setup fee. We charge because someone is accountable and the system lasts: AI learns your business, a real person configures it for your industry and walks your first order through. <b>Full refund if it cannot be made to work.</b> The US$199 credits toward future paid plans. Tell us below first; we reply within <b>1 business day</b>, pay after we confirm.</p><a class="cta" href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">Pay US$199 setup fee</a></div>
+</div>
+<form class="setup" id="setup-form">
+<label>Business type</label><select name="bizType" required><option>Brand</option><option>Dealer</option><option>Wholesale</option><option>Retail</option><option>Factory</option><option>Other</option></select>
+<label>Industry</label><input name="industry" required placeholder="e.g. cabinets, building materials, furniture">
+<label>Warehouses</label><select name="warehouses"><option>1</option><option>2</option><option>3+</option></select>
+<label>Where is your product data?</label><select name="goods"><option>Excel/CSV</option><option>Another system</option><option>None yet</option><option>Demo data first</option></select>
+<label>Pricing</label><select name="pricing"><option>One price list</option><option>Dealer multipliers</option><option>Per-customer prices</option><option>Not sure</option></select>
+<label>What do you want to fix first?</label><input name="goal" required>
+<label>How do we reach you? (email or phone)</label><input name="contact" required>
+<label style="font-weight:400"><input type="checkbox" name="consent" required style="width:auto"> I agree you may contact me about configuring my system. My info is only used for that, never sold or shared, and I can ask for deletion anytime.</label>
+<button type="submit">Submit request (pay US$199 after we confirm)</button>
+<p id="setup-msg" class="cap"></p>
+</form>
+<script>
+document.getElementById('setup-form').addEventListener('submit',async e=>{e.preventDefault();
+const f=new FormData(e.target),d=Object.fromEntries(f.entries());d.consent=!!f.get('consent');d.source='website-en';
+const m=document.getElementById('setup-msg');m.textContent='Sending…';
+try{const r=await fetch('/api/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+if(!r.ok)throw new Error(r.status);m.innerHTML='Received. A real person replies within 1 business day. Pay after we confirm, or now: <a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">Pay US$199 setup fee</a> (full refund if it cannot be made to work; credits toward future plans).';e.target.reset();}
+catch(err){m.textContent='Failed, please try again.';}});
+</script>
+</section>
+<section id="trust"><h2>Why you can trust it</h2>
+<div class="grid">
+<div class="card"><h3>Open source</h3><p>All code public on GitHub, AGPL-3.0. Nothing to hide.</p></div>
+<div class="card"><h3>Your data stays yours</h3><p>Runs on your computer or phone. Export everything anytime, no lock-in.</p></div>
+<div class="card"><h3>AI proposes, you confirm</h3><p>AI can only read and propose. Nothing posts without your approval; the ledger is append-only and auditable.</p></div>
+<div class="card"><h3>Pricing, clearly</h3><p>Self-setup is free forever (open source). Assisted setup is US$199 one-time, full refund if it cannot be made to work, credited toward future paid plans.</p></div>
+<div class="card"><h3>Real humans</h3><p>Assisted setup is a real person replying within 1 business day.</p></div>
+</div></section>
 <section id="start"><h2>Quick start</h2>
 <p>Open software, private stock: one Rust binary, one SQLite file, AGPL-3.0. Your inventory ledger stays on your own server.</p>
-<pre># Download the binary for your platform from GitHub Releases, then:
+<pre># Pick your version in the download section above, unzip, then:
 ./openbizstock seed    # fictional demo data; prints the admin API key once
 ./openbizstock serve   # REST API + admin console on :8787
 ./openbizstock mcp     # MCP server over stdio

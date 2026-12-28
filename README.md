@@ -47,7 +47,7 @@ openbizstock seed    # fictional demo data; prints the admin API key once
 
 > Prebuilt binaries for Linux (x86_64/arm64) and Windows are on the [GitHub Releases](https://github.com/JoshLabs-App/openbizstock/releases) page with SHA256SUMS. macOS builds join when a GitHub macOS runner is available; until then use Docker or build from source.
 
-Download the binary for your platform from GitHub Releases, then:
+Download from https://openbizstock.com — Windows / Mac / Android / Linux buttons download directly (plain names: OpenBizStock-Windows.zip, OpenBizStock-Mac.zip, OpenBizStock-Android.apk, OpenBizStock-Linux.tar.gz). Unzip, then:
 
 ```bash
 chmod +x openbizstock

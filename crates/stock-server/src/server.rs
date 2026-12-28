@@ -783,7 +783,9 @@ async fn export_csv(
 }
 
 pub async fn serve(core: Core<SqliteStore>, port: u16) -> std::io::Result<()> {
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-    println!("OpenBizStock listening on :{port}");
+    // OBS_BIND=127.0.0.1 for on-device (Android) use; default all interfaces.
+    let host = std::env::var("OBS_BIND").unwrap_or_else(|_| "0.0.0.0".into());
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
+    println!("LISTENING {}:{}", host, listener.local_addr()?.port());
     axum::serve(listener, router(core)).await
 }

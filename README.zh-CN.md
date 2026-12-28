@@ -45,9 +45,7 @@ openbizstock seed    # 虚构演示数据；打印一次管理员 API key
 
 ### 单二进制下载
 
-> 预编译二进制将从首个正式版起发布在 [GitHub Releases](https://github.com/JoshLabs-App/openbizstock/releases) 页面；在此之前请用下面的 Docker 或源码构建。
-
-从 GitHub Releases 下载对应平台的二进制，然后：
+到官网 https://openbizstock.com/zh/ 点按钮直接下载，不用进仓库：Windows 版 / Mac 版 / 安卓版 / Linux 服务器版，文件名大白话（OpenBizStock-Windows.zip、OpenBizStock-Mac.zip、OpenBizStock-Android.apk、OpenBizStock-Linux.tar.gz）。解压后：
 
 ```bash
 chmod +x openbizstock

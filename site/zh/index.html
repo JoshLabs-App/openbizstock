@@ -38,6 +38,15 @@ img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
 footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
 footer a{color:var(--acc)}
 @media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}
+.dl .card{text-align:center}
+.dl a.cta{display:block;margin:10px 0 6px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+form.setup label{display:block;margin:10px 0 4px;font-weight:600}
+form.setup input,form.setup select,form.setup textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
+@media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -48,7 +57,7 @@ footer a{color:var(--acc)}
 <div class="hero">
 <h1>为 AI 设计的进销存<br>为机器人接管做好准备</h1>
 <p class="sub">传统系统是为人操作设计的，根本没有 AI。OpenBizStock 从第一天起就为 AI 设计：AI 录单、对账、查货、备货，人只做确认。现在省人员费用从 10% 开始，并为机器人时代做好准备。打开软件，AI 先问你是什么类型、要解决什么，然后替你把系统配好——从第一天起就是 AI 接管的软件。</p>
-<a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases">下载 v0.1.7</a>
+<a class="cta" href="#download">下载（Windows / Mac / 安卓 / Linux）</a>
 <a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">GitHub 开源仓库</a>
 <div class="ladder">
 <div class="card"><div class="big">10%</div><h3>现在：AI 接管信息层</h3><p>录单、对账、查货、催单由 AI 做，人只确认。省人员费用从 10% 开始。</p></div>
@@ -79,9 +88,55 @@ footer a{color:var(--acc)}
 <section id="mcp"><h2>MCP 优先：六个工具，只读加提议</h2>
 <p>Muse、ChatGPT 或任何 MCP 客户端可用 <code>search_items</code>、<code>get_availability</code>、<code>get_order</code>、<code>list_proposals</code> 查询，用 <code>propose_order</code>、<code>propose_stock_adjustment</code> 提议。确认永不进 MCP，老板在管理台点头才落账。令牌绑租户与用户，调用全进审计。</p></section>
 
+
+<section id="download"><h2>下载（点按钮直接下载，不用进仓库）</h2>
+<div class="dl">
+<div class="card"><h3>🪟 Windows 版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Windows.zip">下载 Windows 版</a><p class="cap">2.6 MB · 解压后双击 openbizstock.exe，或运行 demo 先体验</p></div>
+<div class="card"><h3>🍎 Mac 版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Mac.zip">下载 Mac 版</a><p class="cap">2.3 MB · 苹果芯片 Mac，解压后按包内“开始使用”运行</p></div>
+<div class="card"><h3>🤖 安卓版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Android.apk">下载安卓版</a><p class="cap">5.1 MB · 下载后点开安装（允许安装未知应用），打开就是完整软件，数据在手机里。试用版签名。</p></div>
+<div class="card"><h3>🐧 Linux 服务器版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.8/OpenBizStock-Linux.tar.gz">下载 Linux 版</a><p class="cap">2.6 MB · 解压后运行 ./openbizstock demo 先体验</p></div>
+</div>
+<p class="cap">iPhone 暂时没有 App：软件装在电脑或安卓上，手机浏览器打开管理台就能看库存、点确认。校验文件 SHA256SUMS.txt 在同一下载目录。</p>
+</section>
+
+<section id="setup"><h2>两种开通方式，你选</h2>
+<div class="choice">
+<div class="card"><h3>自己配置，马上能用 · 免费</h3><p>开源自托管永远免费。下载打开软件，AI 先问你是什么类型、要解决什么，回答完自动配好，立即能用。</p><a class="cta" href="#download">去下载</a></div>
+<div class="card"><h3>让我们为你专门配置 · US$199</h3><p>一次性配置费 US$199。收配置费是因为有人负责、系统长久：AI 先了解你的情况，真人跟进，按你的行业配好，陪你跑通第一单。<b>配不好、跑不通，全额退。</b>199 还可抵扣以后付费版，早期用户不吃亏。先填下面表单，我们收到后 <b>1 个工作日内</b>联系你确认，再付款也可以。</p><a class="cta" href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">支付 US$199 配置费</a></div>
+</div>
+<form class="setup" id="setup-form">
+<label>你是什么类型？</label><select name="bizType" required><option>品牌商</option><option>经销商</option><option>批发</option><option>零售</option><option>工厂</option><option>其他</option></select>
+<label>什么行业？</label><input name="industry" required placeholder="如：橱柜、建材、门窗、家具">
+<label>几个仓库？</label><select name="warehouses"><option>1 个</option><option>2 个</option><option>3 个以上</option></select>
+<label>商品从哪来？</label><select name="goods"><option>有 Excel/CSV 表格</option><option>在别的系统里</option><option>还没有，要新建</option><option>先用演示数据体验</option></select>
+<label>价格怎么定？</label><select name="pricing"><option>统一价</option><option>经销商倍率</option><option>每个客户不同价</option><option>还不确定</option></select>
+<label>最想先解决什么？</label><input name="goal" required placeholder="如：查货准、少录单、备货不积压、经销商订货">
+<label>怎么联系你？（邮箱或电话）</label><input name="contact" required placeholder="我们只用它联系你配置的事">
+<label style="font-weight:400"><input type="checkbox" name="consent" required style="width:auto"> 我同意你们用上面信息联系我，为我配置系统。信息只用于配置，不卖不共享，我可随时要求删除。</label>
+<button type="submit">提交申请（确认后再付 US$199）</button>
+<p id="setup-msg" class="cap"></p>
+</form>
+<script>
+document.getElementById('setup-form').addEventListener('submit',async e=>{e.preventDefault();
+const f=new FormData(e.target),d=Object.fromEntries(f.entries());d.consent=!!f.get('consent');d.source='website-zh';
+const m=document.getElementById('setup-msg');m.textContent='提交中…';
+try{const r=await fetch('/api/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+if(!r.ok)throw new Error(r.status);m.innerHTML='收到了，真人 1 个工作日内联系你确认。确认后付款，或现在就付：<a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">支付 US$199 配置费</a>（配不好全额退，可抵扣以后付费版）。';e.target.reset();}
+catch(err){m.textContent='提交失败，请稍后再试。';}});
+</script>
+</section>
+
+<section id="trust"><h2>为什么可以信任</h2>
+<div class="grid">
+<div class="card"><h3>开源代码可查</h3><p>全部代码在 GitHub 公开，AGPL-3.0，没有后门可藏。</p></div>
+<div class="card"><h3>数据在你自己手里</h3><p>装在你的电脑或手机上，库存账不出你的机器。随时全量导出，不锁定，想走就走。</p></div>
+<div class="card"><h3>AI 提议，人确认</h3><p>AI 只能读和提议，落账必须你点头。流水账只追加、可审计。</p></div>
+<div class="card"><h3>价格说清楚</h3><p>自己配置永远免费。专门配置 US$199 一次性，配不好全额退，可抵扣以后付费版。收钱是因为有人负责、系统长久。</p></div>
+<div class="card"><h3>真人跟进</h3><p>专门配置由真人联系你，1 个工作日内回复，不是机器人客服。</p></div>
+</div></section>
 <section id="start"><h2>快速启动</h2>
 <p>软件全公开，库存全私密：一个 Rust 二进制、一个 SQLite 文件，AGPL-3.0，账本留在你自己的服务器。</p>
-<pre># 从 GitHub Releases 下载对应平台二进制，然后：
+<pre># 在上面下载区选你的电脑/手机版本，解压后：
 ./openbizstock seed    # 虚构演示数据，打印一次管理员钥匙
 ./openbizstock serve   # REST API + 管理台 :8787
 ./openbizstock mcp     # MCP server（stdio）
