@@ -196,10 +196,10 @@ async fn main() {
             if let Some(info) = &info {
                 let key = info["apiKey"].as_str().unwrap_or_default();
                 let ai_key = info["aiApiKey"].as_str().unwrap_or_default();
-                println!("管理台（直接打开，已带钥匙）: http://localhost:{port}/#key={key}");
-                println!("AI/MCP 钥匙（只读+提议）: {ai_key}");
+                println!("打开这个链接就能看库存（已带钥匙）: http://localhost:{port}/#key={key}");
+                println!("连接你的 Muse：把下面整段复制，发给 Muse，它就连上了，你不用懂原理：");
                 println!(
-                    "Muse MCP 配置片段:\n{{\"mcpServers\":{{\"openbizstock\":{{\"command\":\"openbizstock\",\"args\":[\"mcp\"],\"env\":{{\"OBS_API_KEY\":\"{ai_key}\",\"OBS_DB\":\"{demo_db}\"}}}}}}}}"
+                    "请帮我连接我的 OpenBizStock 库存。连接信息如下，你直接用它连上，连好后告诉我现在库存里有什么:\n{{\"mcpServers\":{{\"openbizstock\":{{\"command\":\"openbizstock\",\"args\":[\"mcp\"],\"env\":{{\"OBS_API_KEY\":\"{ai_key}\",\"OBS_DB\":\"{demo_db}\"}}}}}}}}"
                 );
             }
             must(server::serve(core, port).await, "http server");

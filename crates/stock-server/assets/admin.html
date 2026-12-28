@@ -32,13 +32,13 @@
    <div id="ob-body"></div>
  </div>
  <div class="card">
-   <label>API Key <input id="key" type="password" placeholder="obs_..."></label>
-   <button onclick="saveKey()">连接</button>
+   <label>你的钥匙 <input id="key" type="password" placeholder="一般不用填，打开链接自动带"></label>
+   <button onclick="saveKey()">打开我的库存</button>
    <span id="msg" class="muted"></span>
  </div>
- <div class="card"><h3>库存</h3><div id="stock" class="muted">未连接</div></div>
+ <div class="card"><h3>库存</h3><p class="muted">“还能答应多少” = 在库的，减去已被订单留住的，再加上路上快到的——客户问能不能下单，看这一列。</p><div id="stock" class="muted">未连接</div></div>
  <div class="card"><h3>订单</h3><div id="orders" class="muted">未连接</div></div>
- <div class="card"><h3>例外工作台 · AI 提议（人工确认后才落账）</h3><div id="proposals" class="muted">未连接</div></div>
+ <div class="card"><h3>AI 建议 · 你确认后才算数</h3><div id="proposals" class="muted">未连接</div></div>
  <div class="card"><h3>预警</h3><div id="alerts" class="muted">未连接</div></div>
 </main>
 <script>
@@ -58,7 +58,7 @@ const OB_Q=[
  ['bizType','你是什么类型？',['品牌商','经销商','批发','零售','工厂']],
  ['industry','什么行业？',['橱柜','建材','门窗','家具','其他']],
  ['warehouses','几个仓库？',['1 个','2 个','3 个以上']],
- ['goods','商品从哪来？',['用演示数据先体验','导入 Excel/CSV','手动建几个']],
+ ['goods','商品从哪来？',['用演示数据先体验','导入 Excel 表格','手动建几个']],
  ['pricing','价格怎么定？',['统一价','经销商倍率']],
  ['goal','最想先解决什么？',['查货准','少录单','备货不积压','经销商订货']],
 ];
@@ -67,7 +67,7 @@ function obChoice(){
   $('ob-body').innerHTML='<p><b>两种开通方式，你选：</b></p>'+
    '<button onclick="obStep=0;obRender()" style="margin:4px">自己配置，马上能用 · 免费</button>'+
    '<button class="ghost" onclick="obAssisted()" style="margin:4px">让我们为你专门配置 · US$199</button>'+
-   '<p class="muted">自己配置永远免费：回答几个问题，AI 立即配好。专门配置 US$199 一次性：真人跟进、按行业配好、陪跑通第一单，配不好全额退，199 可抵扣以后付费版。先提交情况，我们 1 个工作日内联系确认后再付款。开源代码可查、数据在你自己机器、随时导出、AI 提议你确认才落账。</p>';
+   '<p class="muted">自己配置永远免费：回答几个问题，AI 立即配好。专门配置 US$199 一次性：真人跟进、按行业配好、陪跑通第一单，配不好全额退，199 可抵扣以后付费版。先提交情况，我们 1 个工作日内联系确认后再付款。开源代码可查、数据在你自己机器、随时导出、AI 给建议，你确认后才算数。</p>';
 }
 function obAssisted(){
   $('ob-body').innerHTML='<p><b>专门配置 US$199</b>（先提交，真人 1 个工作日内联系确认后再付款；配不好全额退，可抵扣以后付费版）</p>'+
@@ -93,11 +93,11 @@ function obRender(){
     $('ob-body').innerHTML='<p><b>'+q+'</b> <span class="muted">('+(obStep+1)+'/'+OB_Q.length+')</span></p>'+
       opts.map(o=>'<button class="ghost" style="margin:4px" onclick="obPick(\''+k+'\',\''+o+'\')">'+o+'</button>').join('');
   }else{
-    $('ob-body').innerHTML='<p><b>AI 配置提议</b>（确认后才落账）</p><ul>'+
-      '<li>类型：'+obAns.bizType+' · 行业：'+obAns.industry+(obAns.industry==='橱柜'?'（装橱柜行业包）':'（通用模型，可联系定制行业包）')+'</li>'+
+    $('ob-body').innerHTML='<p><b>AI 这样替你配</b>（你确认后才生效）</p><ul>'+
+      '<li>类型：'+obAns.bizType+' · 行业：'+obAns.industry+(obAns.industry==='橱柜'?'（用橱柜专用版）':'（先用通用版，需要时联系我们做专用版）')+'</li>'+
       '<li>仓库：'+obAns.warehouses+'</li><li>商品：'+obAns.goods+'</li>'+
       '<li>价格：'+obAns.pricing+'</li><li>先解决：'+obAns.goal+'</li>'+
-      '<li>生成 AI/MCP 令牌（只读+提议）并给出 Muse 接入配置</li></ul>'+
+      '<li>帮你连接 Muse：它只能看库存、给建议，不能替你做决定</li></ul>'+
       '<button onclick="obApply()">确认，AI 替我配好</button> '+
       '<button class="ghost" onclick="obStep=0;obRender()">重新回答</button>'+
       '<div id="ob-msg" class="muted"></div>';
@@ -129,16 +129,43 @@ async function obApply(){
       }
     }
     const ai=await api('/api/api-keys','POST',{name:'ai-assistant',scopes:['read','propose']});
-    $('ob-body').innerHTML='<p><b>配好了。</b>接下来你可以让 AI 做：</p><ul>'+
-      '<li>在 Muse 里问：“BOX-BASE-30 还能卖多少？”</li>'+
-      '<li>让 AI 提议建单，你在这里确认落账</li>'+
-      '<li>看预警：哪些货快断、哪些压着</li></ul>'+
-      '<p class="muted">Muse MCP 配置（复制到 MCP 配置文件）：</p>'+
-      '<pre style="white-space:pre-wrap;background:#f6f7f5;padding:10px;border-radius:8px">{"mcpServers":{"openbizstock":{"command":"openbizstock","args":["mcp"],"env":{"OBS_API_KEY":"'+ai.apiKey+'","OBS_DB":"./openbizstock.db"}}}}</pre>';
+    window._connectText='请帮我连接我的 OpenBizStock 库存。连接信息如下，你直接用它连上，连好后告诉我现在库存里有什么：\n'+
+      JSON.stringify({mcpServers:{openbizstock:{command:'openbizstock',args:['mcp'],env:{OBS_API_KEY:ai.apiKey,OBS_DB:'./openbizstock.db'}}}});
+    $('ob-body').innerHTML='<p><b>配好了。</b>最后一步，把你的 Muse 连上，以后查货、下单建议都直接问它：</p>'+
+      '<p><button onclick="copyConnect()" style="font-size:17px;padding:14px 28px">复制连接信息</button> <span id="copy-msg" class="muted"></span></p>'+
+      '<ol><li>点上面按钮，复制连接信息</li><li>打开 Muse，把复制的内容发给它</li><li>它就连上了。试着问：“BOX-BASE-30 还能卖多少？”</li></ol>'+
+      '<p class="muted">你不用懂原理，复制、发送，就完了。Muse 只能看库存、给建议；下单、调账都要你在这里点确认才算数。</p>'+
+      '<p class="muted">接下来还可以：让 Muse 建议建单，你确认；看下面预警，哪些货快断、哪些压着。</p>';
     refresh();
-  }catch(e){ msg.innerHTML='<span class="err">配置失败：'+e.message+'。若系统已有租户，请在下方填 API Key 连接，或用 demo 命令重置演示。</span>'; }
+  }catch(e){ msg.innerHTML='<span class="err">没配成功：'+e.message+'。如果这台机器已经开通过，请用开通时给你的链接打开；想先体验，重新运行 demo 就能重置演示。</span>'; }
 }
 if(!key){ $('onboard').style.display='block'; obChoice(); }
+
+function copyConnect(){
+  const t=window._connectText||'';
+  const done=()=>{$('copy-msg').textContent='已复制，去 Muse 里粘贴发送就行';};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(()=>fallbackCopy(t,done));}
+  else fallbackCopy(t,done);
+}
+function fallbackCopy(t,done){
+  const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);
+  ta.select();try{document.execCommand('copy');done();}catch(e){$('copy-msg').textContent='复制没成功，请长按下面文字手动复制';}
+  ta.remove();
+}
+const NAMES={sale:'客户订单',purchase:'进货单',dealer_order:'经销商订单',return:'退货单',transfer:'调拨单',count:'盘点单',
+ draft:'草稿',confirmed:'已确认',shipped:'已发货',received:'已收货',cancelled:'已取消',pending:'等你确认',
+ adjust_stock:'调库存建议',create_order:'建单建议',low_stock:'快断货了',out_of_stock:'断货了',overstock:'压货太多',slow_moving:'卖得慢'};
+function orderName(t){return NAMES[t]||'单据';}
+function statusName(t){return NAMES[t]||t;}
+function alertName(t){return NAMES[t]||'提醒';}
+function propName(t){return NAMES[t]||'AI 建议';}
+function whoName(w){return (!w||w==='ai-assistant'||String(w).startsWith('ai'))?'AI':w;}
+function propSummary(r){
+  const p=r.payload||{};
+  if(r.type==='adjust_stock') return '库存 '+(p.delta>0?'加 ':'减 ')+Math.abs(p.delta||0)+' 件'+(p.reason?'（'+p.reason+'）':'');
+  if(p.lines) return '共 '+p.lines.length+' 行商品';
+  return '点确认前可先核对订单与库存';
+}
 function table(rows,cols){
   if(!rows.length) return '<span class="muted">暂无数据</span>';
   return '<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+
@@ -148,16 +175,16 @@ async function refresh(){
   if(!key) return;
   try{
     const stock=await api('/api/stock');
-    $('stock').innerHTML=table(stock,[['code','SKU'],['warehouse_name','仓库'],['on_hand','在库'],['reserved','预留'],['in_transit','在途'],['available','可用'],['committable','可承诺量'],['updated_at','更新时间']]);
+    $('stock').innerHTML=table(stock,[['code','商品编码'],['warehouse_name','仓库'],['on_hand','在库'],['reserved','已被订单留住'],['in_transit','路上快到'],['available','现在能卖'],['committable','还能答应多少'],['updated_at','更新时间']]);
     const orders=await api('/api/orders');
-    $('orders').innerHTML=table(orders,[['type','类型'],['status','状态'],['shortage_note','缺货'],['created_at','创建时间']]);
+    $('orders').innerHTML=table(orders,[['type','单据',r=>orderName(r.type)],['status','状态',r=>statusName(r.status)],['shortage_note','缺货提醒'],['created_at','创建时间']]);
     const props=await api('/api/proposals?status=pending');
-    $('proposals').innerHTML=table(props,[['type','类型'],['requested_by','提议人'],
-      ['payload','内容',r=>'<code>'+JSON.stringify(r.payload).slice(0,120)+'</code>'],
-      ['id','操作',r=>'<button onclick="decide(\''+r.id+'\',\'approve\')">确认落账</button> <button class="ghost" onclick="decide(\''+r.id+'\',\'reject\')">拒绝</button>']]);
+    $('proposals').innerHTML=table(props,[['type','AI 建议',r=>propName(r.type)],['requested_by','谁建议的',r=>whoName(r.requested_by)],
+      ['payload','建议内容',r=>propSummary(r)],
+      ['id','你来决定',r=>'<button onclick="decide(\''+r.id+'\',\'approve\')">确认，就这样</button> <button class="ghost" onclick="decide(\''+r.id+'\',\'reject\')">不用了</button>']]);
     const alerts=await api('/api/alerts');
-    $('alerts').innerHTML=table(alerts,[['type','类型'],['code','SKU'],['warehouse_name','仓库'],['available','可用'],['on_hand','在库']]);
-    $('msg').textContent='已连接';
+    $('alerts').innerHTML=table(alerts,[['type','提醒',r=>alertName(r.type)],['code','商品编码'],['warehouse_name','仓库'],['available','现在能卖'],['on_hand','在库']]);
+    $('msg').textContent='已打开';
   }catch(e){ $('msg').innerHTML='<span class="err">'+e.message+'</span>'; }
 }
 async function decide(id,action){ await api('/api/proposals/'+id+'/'+action,'POST'); refresh(); }

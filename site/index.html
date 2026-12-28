@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenBizStock — Inventory software designed for AI, ready for robots</title>
-<meta name="description" content="Open-source, AI-native inventory & order management layer. AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. MCP-first, self-hosted single binary.">
+<meta name="description" content="Open-source, AI-native inventory & order management layer. AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Connect your Muse; runs on your own computer or phone.">
 <link rel="canonical" href="https://openbizstock.com/">
 <link rel="alternate" hreflang="zh-CN" href="https://openbizstock.com/zh/">
 <meta property="og:type" content="website">
@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory & order management layer with an MCP server.","url":"https://openbizstock.com/","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory and order management software that connects to your Muse.","url":"https://openbizstock.com/","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
 :root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
@@ -55,7 +55,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <body>
 <div class="wrap">
 <header><div class="logo">OpenBiz<span>Stock</span></div>
-<nav><a href="#ai">AI takeover</a><a href="#mcp">MCP</a><a href="#start">Quick start</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/zh/">中文</a></nav></header>
+<nav><a href="#ai">AI takeover</a><a href="#connect">Connect Muse</a><a href="#start">Start in three steps</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/zh/">中文</a></nav></header>
 
 <div class="hero">
 <h1>Inventory software designed for AI,<br>ready for robots</h1>
@@ -64,7 +64,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">View on GitHub</a>
 <div class="ladder">
 <div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10%.</p></div>
-<div class="card"><div class="big">90%</div><h3>Tomorrow: robots take over the physical layer</h3><p>Our software is built ready for robot takeover. When warehouse robots arrive, the ledger, locations and confirm-before-booking protocol are already what they need. (90% is the long-term vision, not a promise.)</p></div>
+<div class="card"><div class="big">90%</div><h3>Tomorrow: robots take over the physical layer</h3><p>Our software is built ready for robot takeover. When warehouse robots arrive, the stock ledger, shelf locations and confirm-before-booking rule are already what they need. (90% is the long-term vision, not a promise.)</p></div>
 </div>
 <img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock admin console with demo data">
 <p class="cap">Admin console, fictional demo data.</p>
@@ -73,24 +73,30 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <section id="ai"><h2>What AI takes over</h2>
 <div class="grid">
 <div class="card"><h3>Order entry</h3><p>Designs, dealer orders and spreadsheets become structured order drafts, with stock, price and dimension conflicts flagged before booking.</p></div>
-<div class="card"><h3>Reconciliation</h3><p>Imported history is checked first: mismatched SKUs, stale price lists and stock that does not add up are listed, not hidden.</p></div>
+<div class="card"><h3>Reconciliation</h3><p>Imported history is checked first: mismatched products, stale price lists and stock that does not add up are listed, not hidden.</p></div>
 <div class="card"><h3>Stock answers</h3><p>Not just “how many”, but “can we promise this order” — on hand minus reserved plus in transit, by warehouse.</p></div>
-<div class="card"><h3>Exceptions</h3><p>Pending proposals, oversell risk and price anomalies land in one queue for a person to decide.</p></div>
+<div class="card"><h3>Exceptions</h3><p>AI suggestions waiting for you, oversell risk and price problems land in one place for you to decide.</p></div>
 <div class="card"><h3>Replenishment (roadmap)</h3><p>Statistical forecasting with backtest reports for standard parts is on the v0.3 roadmap. Suggestions only, never automatic purchasing.</p></div>
-<div class="card"><h3>Human confirms</h3><p>AI keys can read and propose, never book. Every write intent becomes a proposal a person approves. The ledger is append-only and auditable.</p></div>
+<div class="card"><h3>Human confirms</h3><p>AI can look and suggest, never decide for you. Nothing is booked until you approve, and every entry leaves a record.</p></div>
 </div></section>
 
 <section><h2>One entry for the boss: Muse connects money and goods</h2>
-<p>Owners now run their business from Muse. OpenBizStock is the goods layer in a family built to be asked, not clicked:</p>
+<p>Owners now run their business from Muse. OpenBizStock is the goods side of a family built to be asked, not clicked:</p>
 <div class="grid">
 <div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> — money</h3><p>Receivables, payables and cash. “How much does this dealer owe us?”</p></div>
-<div class="card"><h3>OpenBizStock — goods</h3><p>Inventory, committable quantities, orders and replenishment. “How much is still unshipped? Can we promise this order?”</p></div>
+<div class="card"><h3>OpenBizStock — goods</h3><p>Inventory, how much you can still promise, orders and replenishment. “How much is still unshipped? Can we promise this order?”</p></div>
 <div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> — cabinet sales</h3><p>Design, catalogs and dealer ordering for the cabinet industry, the first industry edition on the generic model.</p></div>
 </div>
-<p>The cabinet edition comes first and in detail, on top of a generic model validated by real cabinet business. Other industries start on the generic model and contact us for a custom industry pack.</p></section>
+<p>The cabinet edition comes first and in detail, on top of a generic version validated by real cabinet business. Other industries start generic and contact us for a custom edition.</p></section>
 
-<section id="mcp"><h2>MCP-first: six tools, read + propose</h2>
-<p>Any MCP client — Muse, ChatGPT or your own agent — can use <code>search_items</code>, <code>get_availability</code>, <code>get_order</code> and <code>list_proposals</code> to read, and <code>propose_order</code> and <code>propose_stock_adjustment</code> to propose. Confirmation is never in MCP; a human confirms in the admin console. Tokens are bound to tenant and user, and every call is audited.</p></section>
+<section id="connect"><h2>Connect your Muse — no tech knowledge needed</h2>
+<p>At the end of setup the software gives you one piece of connection info: tap copy, open Muse, send it over, and you are connected. You do not need to understand how it works or configure anything.</p>
+<div class="grid">
+<div class="card"><h3>Ask it about stock</h3><p>“How many of this cabinet can we still sell?” “Has that dealer's order shipped?” It checks your inventory and answers.</p></div>
+<div class="card"><h3>Let it suggest orders</h3><p>It can draft orders and suggest stock adjustments — suggestions only. You tap confirm here, and only then it counts.</p></div>
+<div class="card"><h3>It cannot touch your books</h3><p>Muse can look and suggest; it cannot place orders, change stock or change prices for you. Every entry is recorded.</p></div>
+</div>
+<p>It can also connect with your other software — we will help you hook it up. Technical details for developers: <a href="https://github.com/JoshLabs-App/openbizstock">GitHub developer docs</a>.</p></section>
 
 
 <section id="download"><h2>Download (direct, no GitHub digging)</h2>
@@ -100,7 +106,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <div class="card"><h3>🤖 Android</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Android.apk">Download for Android</a><p class="cap">5.1 MB · tap to install (allow unknown apps), full software on your phone. Trial signing.</p></div>
 <div class="card"><h3>🐧 Linux server</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Linux.tar.gz">Download for Linux</a><p class="cap">2.6 MB · unzip, run ./openbizstock demo</p></div>
 </div>
-<p class="cap">No iPhone app yet: run it on a computer or Android, open the admin console in your phone browser to check stock and confirm proposals.</p>
+<p class="cap">No iPhone app yet: run it on a computer or Android, open it in your phone browser to check stock and confirm AI suggestions.</p>
 </section>
 <section id="setup"><h2>Two ways to start</h2>
 <div class="choice">
@@ -132,22 +138,19 @@ catch(err){m.textContent='Failed, please try again.';}});
 <div class="grid">
 <div class="card"><h3>Open source</h3><p>All code public on GitHub, AGPL-3.0. Nothing to hide.</p></div>
 <div class="card"><h3>Your data stays yours</h3><p>Runs on your computer or phone. Export everything anytime, no lock-in.</p></div>
-<div class="card"><h3>AI proposes, you confirm</h3><p>AI can only read and propose. Nothing posts without your approval; the ledger is append-only and auditable.</p></div>
+<div class="card"><h3>AI proposes, you confirm</h3><p>AI can only look and suggest. Nothing counts without your approval, and every entry leaves a record.</p></div>
 <div class="card"><h3>Pricing, clearly</h3><p>Self-setup is free forever (open source). Assisted setup is US$199 one-time, full refund if it cannot be made to work, credited toward future paid plans.</p></div>
 <div class="card"><h3>Real humans</h3><p>Assisted setup is a real person replying within 1 business day.</p></div>
 </div></section>
-<section id="start"><h2>Quick start</h2>
-<p>Open software, private stock: one Rust binary, one SQLite file, AGPL-3.0. Your inventory ledger stays on your own server.</p>
-<pre># Pick your version in the download section above, unzip, then:
-./openbizstock seed    # fictional demo data; prints the admin API key once
-./openbizstock serve   # REST API + admin console on :8787
-./openbizstock mcp     # MCP server over stdio
+<section id="start"><h2>Start in three steps</h2>
+<ol>
+<li>Pick your computer or phone version above, download and open it.</li>
+<li>AI asks what type of business you are and what you need; answer, and it configures everything.</li>
+<li>Tap “copy connection info”, send it to your Muse, and ask it about stock from then on.</li>
+</ol>
+<p>Open software, private stock: your inventory stays on your own machine. Next: CabinetX live sync and forecasting. Developer docs and source on <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>.</p></section>
 
-# Or with Docker:
-docker run -p 8787:8787 -v obs-data:/data ghcr.io/joshlabs-app/openbizstock:latest</pre>
-<p>Roadmap: v0.2 CabinetX live sync, v0.3 forecasting with backtests. Source, issues and docs on <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>.</p></section>
-
-<footer>OpenBizStock — open-source, AI-native inventory &amp; order management layer. AGPL-3.0. Family: <a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/zh/">中文</a></footer>
+<footer>OpenBizStock — open-source inventory software designed for AI. Family: <a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/zh/">中文</a></footer>
 </div>
 </body>
 </html>

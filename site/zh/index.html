@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenBizStock — 为 AI 设计的进销存，为机器人接管做好准备</title>
-<meta name="description" content="开源 AI 原生进销存中间层：AI 录单、对账、查货、备货，人只做确认。MCP 优先，单二进制自托管，库存全私密。">
+<meta name="description" content="为 AI 设计的进销存：AI 录单、对账、查货、备货，人只做确认。连接你的 Muse，装在自己电脑或手机上，库存全私密。">
 <link rel="canonical" href="https://openbizstock.com/zh/">
 <link rel="alternate" hreflang="en" href="https://openbizstock.com/">
 <meta property="og:type" content="website">
@@ -52,7 +52,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <body>
 <div class="wrap">
 <header><div class="logo">OpenBiz<span>Stock</span></div>
-<nav><a href="#ai">AI 接管</a><a href="#mcp">MCP</a><a href="#start">快速启动</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/">EN</a></nav></header>
+<nav><a href="#ai">AI 接管</a><a href="#connect">连接 Muse</a><a href="#start">三步开始</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/">EN</a></nav></header>
 
 <div class="hero">
 <h1>为 AI 设计的进销存<br>为机器人接管做好准备</h1>
@@ -61,7 +61,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">GitHub 开源仓库</a>
 <div class="ladder">
 <div class="card"><div class="big">10%</div><h3>现在：AI 接管信息层</h3><p>录单、对账、查货、催单由 AI 做，人只确认。省人员费用从 10% 开始。</p></div>
-<div class="card"><div class="big">90%</div><h3>未来：机器人接管物理层</h3><p>我们这种软件，是为机器人接管做好准备的。流水账、库位、可承诺量、提议确认，正是机器人需要的账本和接口。（90% 为长期愿景，非承诺。）</p></div>
+<div class="card"><div class="big">90%</div><h3>未来：机器人接管物理层</h3><p>我们这种软件，是为机器人接管做好准备的。每件货的账、放在哪、还能答应多少、AI 建议你确认，正是机器人需要的账本。（90% 为长期愿景，非承诺。）</p></div>
 </div>
 <img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock 管理台（演示数据）">
 <p class="cap">管理台截图，虚构演示数据。</p>
@@ -69,24 +69,30 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 
 <section id="ai"><h2>AI 接管什么</h2>
 <div class="grid">
-<div class="card"><h3>录单</h3><p>设计方案、经销商订单、表格变成结构化订单草稿，缺货、价格过期、尺寸不合法先标出来。</p></div>
-<div class="card"><h3>对账</h3><p>历史数据导入先体检：编码对不上、价格表过期、库存对不平，先出清单再谈别的。</p></div>
+<div class="card"><h3>录单</h3><p>设计方案、经销商订单、表格变成订单草稿，缺货、价格过期、尺寸不合法先标出来。</p></div>
+<div class="card"><h3>对账</h3><p>历史数据导入先体检：商品对不上、价格表过期、库存对不平，先出清单再谈别的。</p></div>
 <div class="card"><h3>查货</h3><p>不是“库存是多少”，是“这单能不能答应”：在库减占用加在途，按仓库回答。</p></div>
-<div class="card"><h3>例外</h3><p>待确认提议、超卖风险、价格异常，集中在一个队列给人决定。</p></div>
+<div class="card"><h3>例外</h3><p>等你确认的 AI 建议、可能超卖、价格不对，集中在一处给你决定。</p></div>
 <div class="card"><h3>备货（路线图）</h3><p>标准件统计预测加回测报告在 v0.3 路线图。只给建议，永不自动采购。</p></div>
-<div class="card"><h3>人只确认</h3><p>AI 钥匙只能读和提议，不能落账。流水账只追加、可审计，错了冲正。</p></div>
+<div class="card"><h3>人只确认</h3><p>AI 只能看和给建议，不能替你做决定。每一笔账都留底，错了有据可改。</p></div>
 </div></section>
 
 <section><h2>老板一个入口：Muse 打通财务与货品</h2>
 <div class="grid">
 <div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> 管钱</h3><p>欠款、应收应付、现金。“这个经销商欠多少钱？”</p></div>
-<div class="card"><h3>OpenBizStock 管货</h3><p>库存、可承诺量、订单、备货。“还有多少货没发？这单能不能答应？”</p></div>
+<div class="card"><h3>OpenBizStock 管货</h3><p>库存、还能答应多少、订单、备货。“还有多少货没发？这单能不能答应？”</p></div>
 <div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> 橱柜销售</h3><p>设计、目录、经销商订货。橱柜行业版先行做细，建在通用模型上。</p></div>
 </div>
-<p>其他行业先用通用模型，需要行业深度时联系我们定制行业包。</p></section>
+<p>其他行业先用通用版，需要行业深度时联系我们做专用版。</p></section>
 
-<section id="mcp"><h2>MCP 优先：六个工具，只读加提议</h2>
-<p>Muse、ChatGPT 或任何 MCP 客户端可用 <code>search_items</code>、<code>get_availability</code>、<code>get_order</code>、<code>list_proposals</code> 查询，用 <code>propose_order</code>、<code>propose_stock_adjustment</code> 提议。确认永不进 MCP，老板在管理台点头才落账。令牌绑租户与用户，调用全进审计。</p></section>
+<section id="connect"><h2>连接你的 Muse，不用懂技术</h2>
+<p>开通最后一步，软件给你一段连接信息：点一下复制，打开 Muse 发给它，就连上了。你不需要知道原理，也不用配任何东西。</p>
+<div class="grid">
+<div class="card"><h3>问它查货</h3><p>“这款柜体还能卖多少？”“这个经销商的货发了没？”它直接查你的库存回答。</p></div>
+<div class="card"><h3>让它建议下单</h3><p>它可以帮你拟订单、建议调账，但只是建议——你在这里点确认，才算数。</p></div>
+<div class="card"><h3>它动不了你的账</h3><p>Muse 只能看和建议，不能替你下单、改库存、改价格。每一笔都有记录，随时可查。</p></div>
+</div>
+<p>也可以和你其他软件打通，我们帮你接。技术细节给开发者看：<a href="https://github.com/JoshLabs-App/openbizstock">GitHub 开发者文档</a>。</p></section>
 
 
 <section id="download"><h2>下载（点按钮直接下载，不用进仓库）</h2>
@@ -96,7 +102,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <div class="card"><h3>🤖 安卓版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Android.apk">下载安卓版</a><p class="cap">5.1 MB · 下载后点开安装（允许安装未知应用），打开就是完整软件，数据在手机里。试用版签名。</p></div>
 <div class="card"><h3>🐧 Linux 服务器版</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Linux.tar.gz">下载 Linux 版</a><p class="cap">2.6 MB · 解压后运行 ./openbizstock demo 先体验</p></div>
 </div>
-<p class="cap">iPhone 暂时没有 App：软件装在电脑或安卓上，手机浏览器打开管理台就能看库存、点确认。校验文件 SHA256SUMS.txt 在同一下载目录。</p>
+<p class="cap">iPhone 暂时没有 App：软件装在电脑或安卓上，手机浏览器打开管理台就能看库存、点确认。</p>
 </section>
 
 <section id="setup"><h2>两种开通方式，你选</h2>
@@ -130,22 +136,19 @@ catch(err){m.textContent='提交失败，请稍后再试。';}});
 <div class="grid">
 <div class="card"><h3>开源代码可查</h3><p>全部代码在 GitHub 公开，AGPL-3.0，没有后门可藏。</p></div>
 <div class="card"><h3>数据在你自己手里</h3><p>装在你的电脑或手机上，库存账不出你的机器。随时全量导出，不锁定，想走就走。</p></div>
-<div class="card"><h3>AI 提议，人确认</h3><p>AI 只能读和提议，落账必须你点头。流水账只追加、可审计。</p></div>
+<div class="card"><h3>AI 建议，你确认</h3><p>AI 只能看和给建议，你点头才算数。每一笔账都留底，随时可查。</p></div>
 <div class="card"><h3>价格说清楚</h3><p>自己配置永远免费。专门配置 US$199 一次性，配不好全额退，可抵扣以后付费版。收钱是因为有人负责、系统长久。</p></div>
 <div class="card"><h3>真人跟进</h3><p>专门配置由真人联系你，1 个工作日内回复，不是机器人客服。</p></div>
 </div></section>
-<section id="start"><h2>快速启动</h2>
-<p>软件全公开，库存全私密：一个 Rust 二进制、一个 SQLite 文件，AGPL-3.0，账本留在你自己的服务器。</p>
-<pre># 在上面下载区选你的电脑/手机版本，解压后：
-./openbizstock seed    # 虚构演示数据，打印一次管理员钥匙
-./openbizstock serve   # REST API + 管理台 :8787
-./openbizstock mcp     # MCP server（stdio）
+<section id="start"><h2>三步开始</h2>
+<ol>
+<li>在上面下载区选你的电脑或手机版本，下载打开。</li>
+<li>AI 问你是什么类型、要解决什么，回答完自动配好。</li>
+<li>点“复制连接信息”，发给你的 Muse，以后查货直接问它。</li>
+</ol>
+<p>软件全公开，库存全私密，账本留在你自己的机器上。接下来：CabinetX 真实同步、预测备货。开发者文档与源码见 <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>。</p></section>
 
-# 或用 Docker：
-docker run -p 8787:8787 -v obs-data:/data ghcr.io/joshlabs-app/openbizstock:latest</pre>
-<p>路线图：v0.2 CabinetX 真实同步，v0.3 预测备货与回测。源码与文档见 <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>。</p></section>
-
-<footer>OpenBizStock — 开源 AI 进销存中间层。AGPL-3.0。家族：<a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/">English</a></footer>
+<footer>OpenBizStock — 为 AI 设计的开源进销存。家族：<a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/">English</a></footer>
 </div>
 </body>
 </html>
