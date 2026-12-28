@@ -45,7 +45,7 @@ openbizstock seed    # fictional demo data; prints the admin API key once
 
 ### Single binary
 
-> Prebuilt binaries will be published on the [GitHub Releases](https://github.com/JoshLabs-App/openbizstock/releases) page starting with the first release; until then, use Docker or build from source below.
+> Prebuilt binaries for Linux (x86_64/arm64) and Windows are on the [GitHub Releases](https://github.com/JoshLabs-App/openbizstock/releases) page with SHA256SUMS. macOS builds join when a GitHub macOS runner is available; until then use Docker or build from source.
 
 Download the binary for your platform from GitHub Releases, then:
 
@@ -63,7 +63,7 @@ docker run -d --name openbizstock \
   -e OBS_BOOTSTRAP_TOKEN=change-me \
   ghcr.io/joshlabs-app/openbizstock:latest
 ```
-> The GHCR image is not published yet; until the first release, build from source with `docker compose up -d --build` below.
+> The GHCR image is published by the release workflow. One-command trial: `./openbizstock demo` seeds fictional demo data and prints a ready-to-open admin link plus MCP config.
 
 
 Or build from source (the image contains only the binary):

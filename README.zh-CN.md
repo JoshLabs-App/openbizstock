@@ -63,7 +63,7 @@ docker run -d --name openbizstock \
   -e OBS_BOOTSTRAP_TOKEN=change-me \
   ghcr.io/joshlabs-app/openbizstock:latest
 ```
-> GHCR 镜像尚未发布；首个正式版之前请用下方 `docker compose up -d --build` 从源码构建。
+> GHCR 镜像已由 Release 流水线发布。一条命令试用：`./openbizstock demo` 自动装演示数据并打印管理台链接与 MCP 配置。
 
 
 或从源码构建（镜像里只有二进制本身）：

@@ -130,7 +130,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: "*unknown*"
+          pattern: "{*unknown*,*msvc*}"
           merge-multiple: true
       - name: Checksums file
         shell: bash
