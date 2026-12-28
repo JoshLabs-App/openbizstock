@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBizStock — 为 AI 设计的进销存，为机器人接管做好准备</title>
+<meta name="description" content="开源 AI 原生进销存中间层：AI 录单、对账、查货、备货，人只做确认。MCP 优先，单二进制自托管，库存全私密。">
+<link rel="canonical" href="https://openbizstock.com/zh/">
+<link rel="alternate" hreflang="en" href="https://openbizstock.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenBizStock — 为 AI 设计的进销存，为机器人接管做好准备">
+<meta property="og:description" content="传统系统是为人操作设计的，根本没有 AI。OpenBizStock 从第一天起就为 AI 设计。现在省人员费用从 10% 开始，并为机器人时代做好准备。">
+<meta property="og:url" content="https://openbizstock.com/zh/">
+<meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
+<style>
+:root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--soft:#f6f4fc;--line:#e4e0f2}
+*{box-sizing:border-box}body{margin:0;font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;color:var(--ink)}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--acc)}
+nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:15px}
+.hero{padding:56px 0 40px;text-align:center}
+h1{font-size:clamp(30px,5.4vw,50px);line-height:1.25;margin:0 0 18px}
+.sub{font-size:clamp(16px,2.4vw,20px);color:var(--mut);max-width:780px;margin:0 auto 28px}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;margin:4px}
+.cta.ghost{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+.ladder{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:44px 0;text-align:left}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:24px}
+.big{font-size:40px;font-weight:800;color:var(--acc)}
+section{padding:34px 0;border-top:1px solid var(--line)}
+h2{font-size:28px;margin:0 0 14px}h3{margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{background:#fff}
+code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:14px}
+pre{background:#101828;color:#e6e2f5;padding:18px;border-radius:12px;overflow:auto;font-size:14px}
+img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
+.cap{color:var(--mut);font-size:13px;text-align:center}
+footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--acc)}
+@media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">OpenBiz<span>Stock</span></div>
+<nav><a href="#ai">AI 接管</a><a href="#mcp">MCP</a><a href="#start">快速启动</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/">EN</a></nav></header>
+
+<div class="hero">
+<h1>为 AI 设计的进销存<br>为机器人接管做好准备</h1>
+<p class="sub">传统系统是为人操作设计的，根本没有 AI。OpenBizStock 从第一天起就为 AI 设计：AI 录单、对账、查货、备货，人只做确认。现在省人员费用从 10% 开始，并为机器人时代做好准备。</p>
+<a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases">下载 v0.1.0</a>
+<a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">GitHub 开源仓库</a>
+<div class="ladder">
+<div class="card"><div class="big">10%</div><h3>现在：AI 接管信息层</h3><p>录单、对账、查货、催单由 AI 做，人只确认。省人员费用从 10% 开始。</p></div>
+<div class="card"><div class="big">90%</div><h3>未来：机器人接管物理层</h3><p>我们这种软件，是为机器人接管做好准备的。流水账、库位、可承诺量、提议确认，正是机器人需要的账本和接口。（90% 为长期愿景，非承诺。）</p></div>
+</div>
+<img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock 管理台（演示数据）">
+<p class="cap">管理台截图，虚构演示数据。</p>
+</div>
+
+<section id="ai"><h2>AI 接管什么</h2>
+<div class="grid">
+<div class="card"><h3>录单</h3><p>设计方案、经销商订单、表格变成结构化订单草稿，缺货、价格过期、尺寸不合法先标出来。</p></div>
+<div class="card"><h3>对账</h3><p>历史数据导入先体检：编码对不上、价格表过期、库存对不平，先出清单再谈别的。</p></div>
+<div class="card"><h3>查货</h3><p>不是“库存是多少”，是“这单能不能答应”：在库减占用加在途，按仓库回答。</p></div>
+<div class="card"><h3>例外</h3><p>待确认提议、超卖风险、价格异常，集中在一个队列给人决定。</p></div>
+<div class="card"><h3>备货（路线图）</h3><p>标准件统计预测加回测报告在 v0.3 路线图。只给建议，永不自动采购。</p></div>
+<div class="card"><h3>人只确认</h3><p>AI 钥匙只能读和提议，不能落账。流水账只追加、可审计，错了冲正。</p></div>
+</div></section>
+
+<section><h2>老板一个入口：Muse 打通财务与货品</h2>
+<div class="grid">
+<div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> 管钱</h3><p>欠款、应收应付、现金。“这个经销商欠多少钱？”</p></div>
+<div class="card"><h3>OpenBizStock 管货</h3><p>库存、可承诺量、订单、备货。“还有多少货没发？这单能不能答应？”</p></div>
+<div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> 橱柜销售</h3><p>设计、目录、经销商订货。橱柜行业版先行做细，建在通用模型上。</p></div>
+</div>
+<p>其他行业先用通用模型，需要行业深度时联系我们定制行业包。</p></section>
+
+<section id="mcp"><h2>MCP 优先：六个工具，只读加提议</h2>
+<p>Muse、ChatGPT 或任何 MCP 客户端可用 <code>search_items</code>、<code>get_availability</code>、<code>get_order</code>、<code>list_proposals</code> 查询，用 <code>propose_order</code>、<code>propose_stock_adjustment</code> 提议。确认永不进 MCP，老板在管理台点头才落账。令牌绑租户与用户，调用全进审计。</p></section>
+
+<section id="start"><h2>快速启动</h2>
+<p>软件全公开，库存全私密：一个 Rust 二进制、一个 SQLite 文件，AGPL-3.0，账本留在你自己的服务器。</p>
+<pre># 从 GitHub Releases 下载对应平台二进制，然后：
+./openbizstock seed    # 虚构演示数据，打印一次管理员钥匙
+./openbizstock serve   # REST API + 管理台 :8787
+./openbizstock mcp     # MCP server（stdio）
+
+# 或用 Docker：
+docker run -p 8787:8787 -v obs-data:/data ghcr.io/joshlabs-app/openbizstock:latest</pre>
+<p>路线图：v0.2 CabinetX 真实同步，v0.3 预测备货与回测。源码与文档见 <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>。</p></section>
+
+<footer>OpenBizStock — 开源 AI 进销存中间层。AGPL-3.0。家族：<a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/">English</a></footer>
+</div>
+</body>
+</html>

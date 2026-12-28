@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBizStock — Inventory software designed for AI, ready for robots</title>
+<meta name="description" content="Open-source, AI-native inventory & order management layer. AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. MCP-first, self-hosted single binary.">
+<link rel="canonical" href="https://openbizstock.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://openbizstock.com/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenBizStock — Inventory software designed for AI, ready for robots">
+<meta property="og:description" content="Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run. Cut labour costs starting at 10% today, and be ready for the robot era.">
+<meta property="og:url" content="https://openbizstock.com/">
+<meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory & order management layer with an MCP server.","url":"https://openbizstock.com/","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>
+:root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--acc)}
+nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:15px}
+.hero{padding:56px 0 40px;text-align:center}
+h1{font-size:clamp(30px,5.4vw,52px);line-height:1.15;margin:0 0 18px}
+.sub{font-size:clamp(16px,2.4vw,20px);color:var(--mut);max-width:780px;margin:0 auto 28px}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;margin:4px}
+.cta.ghost{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+.ladder{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:44px 0}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:24px}
+.big{font-size:40px;font-weight:800;color:var(--acc)}
+section{padding:34px 0;border-top:1px solid var(--line)}
+h2{font-size:28px;margin:0 0 14px}h3{margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{background:#fff}
+code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:14px}
+pre{background:#101828;color:#e6e2f5;padding:18px;border-radius:12px;overflow:auto;font-size:14px}
+img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
+.cap{color:var(--mut);font-size:13px;text-align:center}
+footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--acc)}
+@media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">OpenBiz<span>Stock</span></div>
+<nav><a href="#ai">AI takeover</a><a href="#mcp">MCP</a><a href="#start">Quick start</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/zh/">中文</a></nav></header>
+
+<div class="hero">
+<h1>Inventory software designed for AI,<br>ready for robots</h1>
+<p class="sub">Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era.</p>
+<a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases">Download v0.1.0</a>
+<a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">View on GitHub</a>
+<div class="ladder">
+<div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10%.</p></div>
+<div class="card"><div class="big">90%</div><h3>Tomorrow: robots take over the physical layer</h3><p>Our software is built ready for robot takeover. When warehouse robots arrive, the ledger, locations and confirm-before-booking protocol are already what they need. (90% is the long-term vision, not a promise.)</p></div>
+</div>
+<img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock admin console with demo data">
+<p class="cap">Admin console, fictional demo data.</p>
+</div>
+
+<section id="ai"><h2>What AI takes over</h2>
+<div class="grid">
+<div class="card"><h3>Order entry</h3><p>Designs, dealer orders and spreadsheets become structured order drafts, with stock, price and dimension conflicts flagged before booking.</p></div>
+<div class="card"><h3>Reconciliation</h3><p>Imported history is checked first: mismatched SKUs, stale price lists and stock that does not add up are listed, not hidden.</p></div>
+<div class="card"><h3>Stock answers</h3><p>Not just “how many”, but “can we promise this order” — on hand minus reserved plus in transit, by warehouse.</p></div>
+<div class="card"><h3>Exceptions</h3><p>Pending proposals, oversell risk and price anomalies land in one queue for a person to decide.</p></div>
+<div class="card"><h3>Replenishment (roadmap)</h3><p>Statistical forecasting with backtest reports for standard parts is on the v0.3 roadmap. Suggestions only, never automatic purchasing.</p></div>
+<div class="card"><h3>Human confirms</h3><p>AI keys can read and propose, never book. Every write intent becomes a proposal a person approves. The ledger is append-only and auditable.</p></div>
+</div></section>
+
+<section><h2>One entry for the boss: Muse connects money and goods</h2>
+<p>Owners now run their business from Muse. OpenBizStock is the goods layer in a family built to be asked, not clicked:</p>
+<div class="grid">
+<div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> — money</h3><p>Receivables, payables and cash. “How much does this dealer owe us?”</p></div>
+<div class="card"><h3>OpenBizStock — goods</h3><p>Inventory, committable quantities, orders and replenishment. “How much is still unshipped? Can we promise this order?”</p></div>
+<div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> — cabinet sales</h3><p>Design, catalogs and dealer ordering for the cabinet industry, the first industry edition on the generic model.</p></div>
+</div>
+<p>The cabinet edition comes first and in detail, on top of a generic model validated by real cabinet business. Other industries start on the generic model and contact us for a custom industry pack.</p></section>
+
+<section id="mcp"><h2>MCP-first: six tools, read + propose</h2>
+<p>Any MCP client — Muse, ChatGPT or your own agent — can use <code>search_items</code>, <code>get_availability</code>, <code>get_order</code> and <code>list_proposals</code> to read, and <code>propose_order</code> and <code>propose_stock_adjustment</code> to propose. Confirmation is never in MCP; a human confirms in the admin console. Tokens are bound to tenant and user, and every call is audited.</p></section>
+
+<section id="start"><h2>Quick start</h2>
+<p>Open software, private stock: one Rust binary, one SQLite file, AGPL-3.0. Your inventory ledger stays on your own server.</p>
+<pre># Download the binary for your platform from GitHub Releases, then:
+./openbizstock seed    # fictional demo data; prints the admin API key once
+./openbizstock serve   # REST API + admin console on :8787
+./openbizstock mcp     # MCP server over stdio
+
+# Or with Docker:
+docker run -p 8787:8787 -v obs-data:/data ghcr.io/joshlabs-app/openbizstock:latest</pre>
+<p>Roadmap: v0.2 CabinetX live sync, v0.3 forecasting with backtests. Source, issues and docs on <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>.</p></section>
+
+<footer>OpenBizStock — open-source, AI-native inventory &amp; order management layer. AGPL-3.0. Family: <a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/zh/">中文</a></footer>
+</div>
+</body>
+</html>
