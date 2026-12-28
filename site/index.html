@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory and order management software that connects to your Muse.","url":"https://openbizstock.com/","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory and order management software that connects to your Muse.","url":"https://openbizstock.com/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
 :root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
@@ -55,15 +55,16 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <body>
 <div class="wrap">
 <header><div class="logo">OpenBiz<span>Stock</span></div>
-<nav><a href="#ai">AI takeover</a><a href="#connect">Connect Muse</a><a href="#start">Start in three steps</a><a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a><a href="/zh/">中文</a></nav></header>
+<nav><a href="#ai">AI takeover</a><a href="#connect">Connect Muse</a><a href="#start">Start in three steps</a><a href="/tech/">Technical staff</a><a href="/zh/">中文</a></nav></header>
 
 <div class="hero">
 <h1>Inventory software designed for AI,<br>ready for robots</h1>
 <p class="sub">Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era. Open the software and AI asks what type of business you are and what problem you want solved first — then it configures the system for you.</p>
 <a class="cta" href="#download">Download (Windows / Mac / Android / Linux)</a>
-<a class="cta ghost" href="https://github.com/JoshLabs-App/openbizstock">View on GitHub</a>
+<a class="cta ghost" href="#setup">See the two ways to start</a>
+<p class="cap">On iPhone? No app needed for now: run it on a computer or Android, then open it in your iPhone browser to check stock and confirm.</p>
 <div class="ladder">
-<div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10%.</p></div>
+<div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10% (based on the share of staff time spent on this information work; varies by business — a target, not a promise).</p></div>
 <div class="card"><div class="big">90%</div><h3>Tomorrow: robots take over the physical layer</h3><p>Our software is built ready for robot takeover. When warehouse robots arrive, the stock ledger, shelf locations and confirm-before-booking rule are already what they need. (90% is the long-term vision, not a promise.)</p></div>
 </div>
 <img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock admin console with demo data">
@@ -76,7 +77,7 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <div class="card"><h3>Reconciliation</h3><p>Imported history is checked first: mismatched products, stale price lists and stock that does not add up are listed, not hidden.</p></div>
 <div class="card"><h3>Stock answers</h3><p>Not just “how many”, but “can we promise this order” — on hand minus reserved plus in transit, by warehouse.</p></div>
 <div class="card"><h3>Exceptions</h3><p>AI suggestions waiting for you, oversell risk and price problems land in one place for you to decide.</p></div>
-<div class="card"><h3>Replenishment (roadmap)</h3><p>Statistical forecasting with backtest reports for standard parts is on the v0.3 roadmap. Suggestions only, never automatic purchasing.</p></div>
+<div class="card"><h3>Replenishment (roadmap)</h3><p>Forecasting suggestions for standard parts are on the roadmap. Suggestions only, never automatic purchasing.</p></div>
 <div class="card"><h3>Human confirms</h3><p>AI can look and suggest, never decide for you. Nothing is booked until you approve, and every entry leaves a record.</p></div>
 </div></section>
 
@@ -96,28 +97,28 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 <div class="card"><h3>Let it suggest orders</h3><p>It can draft orders and suggest stock adjustments — suggestions only. You tap confirm here, and only then it counts.</p></div>
 <div class="card"><h3>It cannot touch your books</h3><p>Muse can look and suggest; it cannot place orders, change stock or change prices for you. Every entry is recorded.</p></div>
 </div>
-<p>It can also connect with your other software — we will help you hook it up. Technical details for developers: <a href="https://github.com/JoshLabs-App/openbizstock">GitHub developer docs</a>.</p></section>
+<p>It can also connect with your other software — we will help you hook it up. Have technical staff? Details live on the <a href="/tech/">technical page</a> — owners do not need it.</p></section>
 
 
-<section id="download"><h2>Download (direct, no GitHub digging)</h2>
+<section id="download"><h2>Download (one click)</h2>
 <div class="dl">
-<div class="card"><h3>🪟 Windows</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Windows.zip">Download for Windows</a><p class="cap">2.6 MB · unzip, double-click openbizstock.exe</p></div>
-<div class="card"><h3>🍎 Mac</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Mac.zip">Download for Mac</a><p class="cap">2.3 MB · Apple Silicon, follow the included start guide</p></div>
-<div class="card"><h3>🤖 Android</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Android.apk">Download for Android</a><p class="cap">5.1 MB · tap to install (allow unknown apps), full software on your phone. Trial signing.</p></div>
-<div class="card"><h3>🐧 Linux server</h3><a class="cta" href="https://github.com/JoshLabs-App/openbizstock/releases/download/v0.1.9/OpenBizStock-Linux.tar.gz">Download for Linux</a><p class="cap">2.6 MB · unzip, run ./openbizstock demo</p></div>
+<div class="card"><h3>🪟 Windows</h3><a class="cta" href="/download/windows">Download for Windows</a><p class="cap">About 3 MB · unzip and double-click to open. If Windows warns about an unknown publisher, that is because we have not bought an expensive signing certificate yet; downloading only from this site is safe. Rather not click? <a href="#setup">We can install it for you</a></p></div>
+<div class="card"><h3>🍎 Mac</h3><a class="cta" href="/download/mac">Download for Mac</a><p class="cap">About 3 MB · Apple Silicon Mac; unzip and follow the included start guide. If macOS blocks it once, the guide shows how to allow it. Only download from this site. <a href="#setup">We can install it for you</a></p></div>
+<div class="card"><h3>🤖 Android</h3><a class="cta" href="/download/android">Download for Android</a><p class="cap">About 5 MB · tap to install; your phone will ask permission because we are not in an app store yet — downloading only from this site is safe. Full software on your phone, data stays on it. <a href="#setup">We can install it for you</a></p></div>
+<div class="card"><h3>🐧 Server edition</h3><a class="cta" href="/download/linux">Download server edition</a><p class="cap">About 3 MB · for servers; your technical staff installs it, owners need not bother.</p></div>
 </div>
 <p class="cap">No iPhone app yet: run it on a computer or Android, open it in your phone browser to check stock and confirm AI suggestions.</p>
 </section>
 <section id="setup"><h2>Two ways to start</h2>
 <div class="choice">
 <div class="card"><h3>Set it up yourself, use it now · Free</h3><p>Download, open, AI asks what type of business you are and what you need, then configures everything.</p><a class="cta" href="#download">Download</a></div>
-<div class="card"><h3>We configure it for you · US$199</h3><p>One-time setup fee. We charge because someone is accountable and the system lasts: AI learns your business, a real person configures it for your industry and walks your first order through. <b>Full refund if it cannot be made to work.</b> The US$199 credits toward future paid plans. Tell us below first; we reply within <b>1 business day</b>, pay after we confirm.</p><a class="cta" href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">Pay US$199 setup fee</a></div>
+<div class="card"><h3>We configure it for you · US$199</h3><p>One-time setup fee. We charge because someone is accountable and the system lasts: AI learns your business, a real person configures it for your industry and walks your first order through. <b>Full refund if it cannot be made to work.</b> The US$199 credits toward future paid plans. Apply below first; we reply within <b>1 business day</b> and only send the payment link after confirming we can set you up — you pay nothing before that.</p><a class="cta" href="#setup-form">Apply (pay US$199 after we confirm)</a></div>
 </div>
 <form class="setup" id="setup-form">
 <label>Business type</label><select name="bizType" required><option>Brand</option><option>Dealer</option><option>Wholesale</option><option>Retail</option><option>Factory</option><option>Other</option></select>
 <label>Industry</label><input name="industry" required placeholder="e.g. cabinets, building materials, furniture">
 <label>Warehouses</label><select name="warehouses"><option>1</option><option>2</option><option>3+</option></select>
-<label>Where is your product data?</label><select name="goods"><option>Excel/CSV</option><option>Another system</option><option>None yet</option><option>Demo data first</option></select>
+<label>Where is your product data?</label><select name="goods"><option>Spreadsheet files</option><option>Another system</option><option>None yet</option><option>Demo data first</option></select>
 <label>Pricing</label><select name="pricing"><option>One price list</option><option>Dealer multipliers</option><option>Per-customer prices</option><option>Not sure</option></select>
 <label>What do you want to fix first?</label><input name="goal" required>
 <label>How do we reach you? (email or phone)</label><input name="contact" required>
@@ -129,14 +130,14 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 document.getElementById('setup-form').addEventListener('submit',async e=>{e.preventDefault();
 const f=new FormData(e.target),d=Object.fromEntries(f.entries());d.consent=!!f.get('consent');d.source='website-en';
 const m=document.getElementById('setup-msg');m.textContent='Sending…';
-try{const r=await fetch('/api/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
-if(!r.ok)throw new Error(r.status);m.innerHTML='Received. A real person replies within 1 business day. Pay after we confirm, or now: <a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04">Pay US$199 setup fee</a> (full refund if it cannot be made to work; credits toward future plans).';e.target.reset();}
+try{const r=await fetch('/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+if(!r.ok)throw new Error(r.status);m.textContent='Received. A real person replies within 1 business day; we send the payment link only after confirming we can set you up — nothing to pay before that. Full refund if it cannot be made to work; US$199 credits toward future plans.';e.target.reset();}
 catch(err){m.textContent='Failed, please try again.';}});
 </script>
 </section>
 <section id="trust"><h2>Why you can trust it</h2>
 <div class="grid">
-<div class="card"><h3>Open source</h3><p>All code public on GitHub, AGPL-3.0. Nothing to hide.</p></div>
+<div class="card"><h3>Code is public</h3><p>All software code is public, nothing to hide. Entry point on the <a href="/tech/">technical page</a>.</p></div>
 <div class="card"><h3>Your data stays yours</h3><p>Runs on your computer or phone. Export everything anytime, no lock-in.</p></div>
 <div class="card"><h3>AI proposes, you confirm</h3><p>AI can only look and suggest. Nothing counts without your approval, and every entry leaves a record.</p></div>
 <div class="card"><h3>Pricing, clearly</h3><p>Self-setup is free forever (open source). Assisted setup is US$199 one-time, full refund if it cannot be made to work, credited toward future paid plans.</p></div>
@@ -148,7 +149,7 @@ catch(err){m.textContent='Failed, please try again.';}});
 <li>AI asks what type of business you are and what you need; answer, and it configures everything.</li>
 <li>Tap “copy connection info”, send it to your Muse, and ask it about stock from then on.</li>
 </ol>
-<p>Open software, private stock: your inventory stays on your own machine. Next: CabinetX live sync and forecasting. Developer docs and source on <a href="https://github.com/JoshLabs-App/openbizstock">GitHub</a>.</p></section>
+<p>Open software, private stock: your inventory stays on your own machine. Next: CabinetX live sync and forecasting. Technical details on the <a href="/tech/">technical page</a>.</p></section>
 
 <footer>OpenBizStock — open-source inventory software designed for AI. Family: <a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/zh/">中文</a></footer>
 </div>
