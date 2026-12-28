@@ -4,7 +4,7 @@
 
 ## Inventory software designed for AI, ready for robots
 
-Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era.
+Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era. Open the software and AI asks what type of business you are and what problem you want solved first — then it configures the system for you.
 
 **Open software, private stock.** The code is fully open; your inventory ledger stays on your own server. Your AI can check inventory and propose orders — a human confirms before anything is booked.
 

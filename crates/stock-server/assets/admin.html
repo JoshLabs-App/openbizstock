@@ -17,6 +17,11 @@
 </style></head><body>
 <header><b>OpenBizStock</b><span>OPEN 进销存 · 软件全公开，库存全私密</span></header>
 <main>
+ <div class="card" id="onboard" style="display:none">
+   <h3>AI 开通 · 从提问开始</h3>
+   <p class="muted">打开软件，AI 先问你是什么类型、要解决什么，然后替你把系统配好。从第一天起，就是 AI 接管的软件。</p>
+   <div id="ob-body"></div>
+ </div>
  <div class="card">
    <label>API Key <input id="key" type="password" placeholder="obs_..."></label>
    <button onclick="saveKey()">连接</button>
@@ -31,12 +36,76 @@
 const $=id=>document.getElementById(id);
 let key=new URLSearchParams(location.hash.slice(1)).get('key')||localStorage.getItem('obs_key')||'';
 $('key').value=key;
-async function api(path,method='GET'){
-  const r=await fetch(path,{method,headers:{Authorization:'Bearer '+key}});
+async function api(path,method='GET',body){
+  const r=await fetch(path,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:body?JSON.stringify(body):undefined});
   const d=await r.json();
   if(!r.ok) throw new Error(d.error||r.status);
   return d;
 }
+// ---- AI onboarding: question chain -> config proposal -> confirm -> done.
+// Rule-based options drive the same flow with or without an LLM key.
+const OB_Q=[
+ ['bizType','你是什么类型？',['品牌商','经销商','批发','零售','工厂']],
+ ['industry','什么行业？',['橱柜','建材','门窗','家具','其他']],
+ ['warehouses','几个仓库？',['1 个','2 个','3 个以上']],
+ ['goods','商品从哪来？',['用演示数据先体验','导入 Excel/CSV','手动建几个']],
+ ['pricing','价格怎么定？',['统一价','经销商倍率']],
+ ['goal','最想先解决什么？',['查货准','少录单','备货不积压','经销商订货']],
+];
+let obStep=0; const obAns={};
+function obRender(){
+  if(obStep<OB_Q.length){
+    const [k,q,opts]=OB_Q[obStep];
+    $('ob-body').innerHTML='<p><b>'+q+'</b> <span class="muted">('+(obStep+1)+'/'+OB_Q.length+')</span></p>'+
+      opts.map(o=>'<button class="ghost" style="margin:4px" onclick="obPick(\''+k+'\',\''+o+'\')">'+o+'</button>').join('');
+  }else{
+    $('ob-body').innerHTML='<p><b>AI 配置提议</b>（确认后才落账）</p><ul>'+
+      '<li>类型：'+obAns.bizType+' · 行业：'+obAns.industry+(obAns.industry==='橱柜'?'（装橱柜行业包）':'（通用模型，可联系定制行业包）')+'</li>'+
+      '<li>仓库：'+obAns.warehouses+'</li><li>商品：'+obAns.goods+'</li>'+
+      '<li>价格：'+obAns.pricing+'</li><li>先解决：'+obAns.goal+'</li>'+
+      '<li>生成 AI/MCP 令牌（只读+提议）并给出 Muse 接入配置</li></ul>'+
+      '<button onclick="obApply()">确认，AI 替我配好</button> '+
+      '<button class="ghost" onclick="obStep=0;obRender()">重新回答</button>'+
+      '<div id="ob-msg" class="muted"></div>';
+  }
+}
+function obPick(k,v){ obAns[k]=v; obStep++; obRender(); }
+async function obApply(){
+  const msg=$('ob-msg'); msg.textContent='AI 配置中…';
+  try{
+    const t=await api('/api/tenants','POST',{name:obAns.industry+obAns.bizType,adminName:'老板'});
+    key=t.apiKey; $('key').value=key; localStorage.setItem('obs_key',key);
+    const nWh=obAns.warehouses.startsWith('1')?1:obAns.warehouses.startsWith('2')?2:3;
+    let wh=null;
+    for(let i=1;i<=nWh;i++){ const w=await api('/api/warehouses','POST',{name:'仓库'+i}); if(!wh)wh=w; }
+    if(obAns.goods.startsWith('用演示')){
+      const catalog=[
+        {productName:'Base Cabinet Box',category:'cabinet',skuCode:'BOX-BASE-30',reorderPoint:10},
+        {productName:'Shaker Door',category:'door',skuCode:'DOOR-SHAKER-WHITE',reorderPoint:20},
+        {productName:'Soft-Close Hinge',category:'hardware',skuCode:'HINGE-SC-110',reorderPoint:100},
+        {productName:'Drawer Slide 21in',category:'hardware',skuCode:'SLIDE-21',reorderPoint:50}];
+      await api('/api/cabinet/sync-catalog','POST',{items:catalog});
+      await api('/api/cabinet/sync-dealers','POST',{dealers:[{name:'演示经销商',externalRef:'demo-dealer-1'}]});
+      const list=await api('/api/price-lists','POST',{name:'价格表 2026',currency:'USD'});
+      const skus=await api('/api/skus');
+      const prices={'BOX-BASE-30':[180,60],'DOOR-SHAKER-WHITE':[65,120],'HINGE-SC-110':[4.5,800],'SLIDE-21':[12,200]};
+      for(const s of skus){ const p=prices[s.code]; if(!p)continue;
+        await api('/api/price-lists/'+list.id+'/items','POST',{skuId:s.id,price:p[0]});
+        await api('/api/stock/adjust','POST',{skuId:s.id,warehouseId:wh.id,delta:p[1],reason:'演示期初库存（虚构）'});
+      }
+    }
+    const ai=await api('/api/api-keys','POST',{name:'ai-assistant',scopes:['read','propose']});
+    $('ob-body').innerHTML='<p><b>配好了。</b>接下来你可以让 AI 做：</p><ul>'+
+      '<li>在 Muse 里问：“BOX-BASE-30 还能卖多少？”</li>'+
+      '<li>让 AI 提议建单，你在这里确认落账</li>'+
+      '<li>看预警：哪些货快断、哪些压着</li></ul>'+
+      '<p class="muted">Muse MCP 配置（复制到 MCP 配置文件）：</p>'+
+      '<pre style="white-space:pre-wrap;background:#f6f7f5;padding:10px;border-radius:8px">{"mcpServers":{"openbizstock":{"command":"openbizstock","args":["mcp"],"env":{"OBS_API_KEY":"'+ai.apiKey+'","OBS_DB":"./openbizstock.db"}}}}</pre>';
+    refresh();
+  }catch(e){ msg.innerHTML='<span class="err">配置失败：'+e.message+'。若系统已有租户，请在下方填 API Key 连接，或用 demo 命令重置演示。</span>'; }
+}
+if(!key){ $('onboard').style.display='block'; obRender(); }
 function table(rows,cols){
   if(!rows.length) return '<span class="muted">暂无数据</span>';
   return '<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+
