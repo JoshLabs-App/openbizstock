@@ -63,14 +63,14 @@ fn seed_into(core: &Core<SqliteStore>) -> Option<serde_json::Value> {
     let wh = core.create_warehouse(&auth, "Main Warehouse").unwrap();
     core.create_location(&auth, wh["id"].as_str().unwrap(), "A-01")
         .unwrap();
-    cabinet::sync_catalog(&core, &auth, &[
+    cabinet::sync_catalog(core, &auth, &[
         json!({"productName": "Base Cabinet Box", "category": "cabinet", "skuCode": "BOX-BASE-30", "reorderPoint": 10}),
         json!({"productName": "Shaker Door", "category": "door", "skuCode": "DOOR-SHAKER-WHITE", "reorderPoint": 20}),
         json!({"productName": "Soft-Close Hinge", "category": "hardware", "skuCode": "HINGE-SC-110", "reorderPoint": 100}),
         json!({"productName": "Drawer Slide 21in", "category": "hardware", "skuCode": "SLIDE-21", "reorderPoint": 50}),
     ]).unwrap();
     cabinet::sync_dealers(
-        &core,
+        core,
         &auth,
         &[json!({"name": "Demo Dealer Kitchen Co", "externalRef": "demo-dealer-1"})],
     )
@@ -122,7 +122,7 @@ fn seed_into(core: &Core<SqliteStore>) -> Option<serde_json::Value> {
         .unwrap();
     }
     let order = cabinet::cabinet_order_draft(
-        &core,
+        core,
         &auth,
         &json!({
             "partnerId": dealer["id"], "warehouseId": wh["id"], "priceListId": list["id"],
