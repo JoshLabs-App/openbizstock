@@ -1,0 +1,2151 @@
+//! Generic core. Industry-neutral: no vertical fields here.
+//! Every query is tenant-scoped; stock is derived from append-only movements.
+use rand::RngCore;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
+use stock_domain::types::{Bucket, Money, OrderStatus, OrderType, Qty, Scope};
+
+#[derive(Debug)]
+pub struct CoreError(pub u16, pub String);
+impl std::fmt::Display for CoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.1)
+    }
+}
+impl std::error::Error for CoreError {}
+pub type R<T> = Result<T, CoreError>;
+fn err<T>(status: u16, msg: impl Into<String>) -> R<T> {
+    Err(CoreError(status, msg.into()))
+}
+impl From<rusqlite::Error> for CoreError {
+    fn from(e: rusqlite::Error) -> Self {
+        CoreError(500, e.to_string())
+    }
+}
+
+pub fn now() -> String {
+    // Seconds since epoch as ISO-ish UTC via std only (no chrono dep).
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (days, rem) = (secs / 86400, secs % 86400);
+    let (h, m, s) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+    // civil-from-days (Howard Hinnant's algorithm)
+    let z = days as i64 + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+pub fn now_plus_days(days: i64) -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+        + days * 86400;
+    let (days_n, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let (h, m, s) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+    let z = days_n + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+fn id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+pub fn hash_key(k: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(k.as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct Auth {
+    pub tenant_id: String,
+    pub user_id: Option<String>,
+    pub actor: String,
+    pub scopes: Vec<Scope>,
+}
+impl Auth {
+    pub fn has(&self, s: Scope) -> bool {
+        self.scopes.contains(&Scope::Admin) || self.scopes.contains(&s)
+    }
+    pub fn can_propose(&self) -> bool {
+        self.has(Scope::Propose) || self.has(Scope::Confirm) || self.has(Scope::Write)
+    }
+    pub fn can_confirm(&self) -> bool {
+        self.has(Scope::Confirm) || self.has(Scope::Write)
+    }
+}
+
+/// Storage interface, designed around transactions: one use case runs
+/// inside one write transaction closure. Implementations must execute
+/// writes on a single writer (see stock-store-sqlite) and roll back on Err.
+pub trait Store: Send + Sync {
+    fn write<T: Send>(&self, f: impl FnOnce(&Connection) -> R<T> + Send) -> R<T>;
+    fn read<T: Send>(&self, f: impl FnOnce(&Connection) -> R<T> + Send) -> R<T>;
+}
+
+pub struct Core<S: Store> {
+    pub store: Arc<S>,
+}
+
+impl<S: Store> Clone for Core<S> {
+    fn clone(&self) -> Self {
+        Core {
+            store: Arc::clone(&self.store),
+        }
+    }
+}
+
+impl<S: Store> Core<S> {
+    pub fn new(store: S) -> Self {
+        Core {
+            store: Arc::new(store),
+        }
+    }
+
+    fn audit(
+        &self,
+        db: &Connection,
+        tenant: &str,
+        actor: &str,
+        action: &str,
+        entity: &str,
+        entity_id: &str,
+        detail: Option<&Value>,
+    ) {
+        let _ = db.execute(
+            "INSERT INTO audit_log VALUES (?,?,?,?,?,?,?,?)",
+            params![
+                id(),
+                tenant,
+                actor,
+                action,
+                entity,
+                entity_id,
+                detail.map(|d| d.to_string()),
+                now()
+            ],
+        );
+    }
+    pub fn audit_pub(
+        &self,
+        auth: &Auth,
+        action: &str,
+        entity: &str,
+        entity_id: &str,
+        detail: Option<&Value>,
+    ) {
+        let _ = self.store.write(|db| {
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                action,
+                entity,
+                entity_id,
+                detail,
+            );
+            Ok(())
+        });
+    }
+
+    fn one(&self, db: &Connection, sql: &str, p: &[&dyn rusqlite::ToSql]) -> R<Option<Value>> {
+        let mut stmt = db.prepare(sql)?;
+        let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+        let row = stmt
+            .query_row(p, |r| {
+                let mut map = serde_json::Map::new();
+                for (i, c) in cols.iter().enumerate() {
+                    let v: rusqlite::types::Value = r.get(i)?;
+                    map.insert(
+                        c.clone(),
+                        match v {
+                            rusqlite::types::Value::Null => Value::Null,
+                            rusqlite::types::Value::Integer(n) => json!(n),
+                            rusqlite::types::Value::Real(x) => json!(x),
+                            rusqlite::types::Value::Text(t) => json!(t),
+                            rusqlite::types::Value::Blob(_) => Value::Null,
+                        },
+                    );
+                }
+                Ok(Value::Object(map))
+            })
+            .optional()?;
+        Ok(row)
+    }
+    fn all(&self, db: &Connection, sql: &str, p: &[&dyn rusqlite::ToSql]) -> R<Vec<Value>> {
+        let mut stmt = db.prepare(sql)?;
+        let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+        let rows = stmt.query_map(p, |r| {
+            let mut map = serde_json::Map::new();
+            for (i, c) in cols.iter().enumerate() {
+                let v: rusqlite::types::Value = r.get(i)?;
+                map.insert(
+                    c.clone(),
+                    match v {
+                        rusqlite::types::Value::Null => Value::Null,
+                        rusqlite::types::Value::Integer(n) => json!(n),
+                        rusqlite::types::Value::Real(x) => json!(x),
+                        rusqlite::types::Value::Text(t) => json!(t),
+                        rusqlite::types::Value::Blob(_) => Value::Null,
+                    },
+                );
+            }
+            Ok(Value::Object(map))
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+    fn must(&self, row: Option<Value>, what: &str) -> R<Value> {
+        row.ok_or_else(|| CoreError(404, format!("{what} not found")))
+    }
+
+    // ---------- tenants / users / keys ----------
+    pub fn tenant_count(&self) -> R<i64> {
+        self.store.read(|db| self.tenant_count_inner(db))
+    }
+    fn tenant_count_inner(&self, db: &Connection) -> R<i64> {
+        Ok(db.query_row("SELECT COUNT(*) FROM tenants", [], |r| r.get(0))?)
+    }
+    pub fn create_tenant(
+        &self,
+        name: &str,
+        admin_name: &str,
+        admin_email: Option<&str>,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.create_tenant_inner(db, name, admin_name, admin_email))
+    }
+    fn create_tenant_inner(
+        &self,
+        db: &Connection,
+        name: &str,
+        admin_name: &str,
+        admin_email: Option<&str>,
+    ) -> R<Value> {
+        let (tenant_id, user_id) = (id(), id());
+        {
+            db.execute(
+                "INSERT INTO tenants VALUES (?,?,?)",
+                params![tenant_id, name, now()],
+            )?;
+            db.execute(
+                "INSERT INTO users VALUES (?,?,?,?,?,?)",
+                params![user_id, tenant_id, admin_name, admin_email, "admin", now()],
+            )?;
+        }
+        let auth = Auth {
+            tenant_id: tenant_id.clone(),
+            user_id: Some(user_id.clone()),
+            actor: admin_name.into(),
+            scopes: vec![Scope::Admin],
+        };
+        let key = self.create_api_key_inner(db, &auth, "admin", &[Scope::Admin])?;
+        self.audit(
+            db,
+            &tenant_id,
+            admin_name,
+            "tenant.create",
+            "tenant",
+            &tenant_id,
+            Some(&json!({"name": name})),
+        );
+        Ok(json!({"tenantId": tenant_id, "userId": user_id, "apiKey": key["apiKey"]}))
+    }
+    pub fn create_user(
+        &self,
+        auth: &Auth,
+        name: &str,
+        email: Option<&str>,
+        role: &str,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.create_user_inner(db, auth, name, email, role))
+    }
+    fn create_user_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        name: &str,
+        email: Option<&str>,
+        role: &str,
+    ) -> R<Value> {
+        let uid = id();
+        db.execute(
+            "INSERT INTO users VALUES (?,?,?,?,?,?)",
+            params![uid, auth.tenant_id, name, email, role, now()],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "user.create",
+            "user",
+            &uid,
+            Some(&json!({"name":name,"role":role})),
+        );
+        Ok(json!({"id": uid, "name": name, "email": email, "role": role}))
+    }
+    pub fn list_users(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| self.list_users_inner(db, auth))
+    }
+    fn list_users_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT id,name,email,role,created_at FROM users WHERE tenant_id=?",
+            &[&auth.tenant_id],
+        )
+    }
+    pub fn create_api_key(&self, auth: &Auth, name: &str, scopes: &[Scope]) -> R<Value> {
+        self.store
+            .write(|db| self.create_api_key_inner(db, auth, name, scopes))
+    }
+    fn create_api_key_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        name: &str,
+        scopes: &[Scope],
+    ) -> R<Value> {
+        let mut bytes = [0u8; 24];
+        rand::rng().fill_bytes(&mut bytes);
+        let raw = format!(
+            "obs_{}",
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        );
+        let key_id = id();
+        let scope_strs: Vec<&str> = scopes.iter().map(|s| s.as_str()).collect();
+        db.execute(
+            "INSERT INTO api_keys VALUES (?,?,?,?,?,?,?,NULL)",
+            params![
+                key_id,
+                auth.tenant_id,
+                auth.user_id,
+                name,
+                hash_key(&raw),
+                serde_json::to_string(&scope_strs).unwrap_or_else(|_| "[]".into()),
+                now()
+            ],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "api_key.create",
+            "api_key",
+            &key_id,
+            Some(&json!({"name": name, "scopes": scope_strs})),
+        );
+        Ok(json!({"id": key_id, "name": name, "scopes": scope_strs, "apiKey": raw}))
+    }
+    pub fn list_api_keys(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| self.list_api_keys_inner(db, auth))
+    }
+    fn list_api_keys_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT id,name,scopes,created_at,revoked_at FROM api_keys WHERE tenant_id=?",
+            &[&auth.tenant_id],
+        )
+    }
+    pub fn revoke_api_key(&self, auth: &Auth, key_id: &str) -> R<Value> {
+        self.store
+            .write(|db| self.revoke_api_key_inner(db, auth, key_id))
+    }
+    fn revoke_api_key_inner(&self, db: &Connection, auth: &Auth, key_id: &str) -> R<Value> {
+        let n = db.execute(
+            "UPDATE api_keys SET revoked_at=? WHERE id=? AND tenant_id=? AND revoked_at IS NULL",
+            params![now(), key_id, auth.tenant_id],
+        )?;
+        if n == 0 {
+            return err(404, "api key not found");
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "api_key.revoke",
+            "api_key",
+            key_id,
+            None,
+        );
+        Ok(json!({"ok": true}))
+    }
+    pub fn authenticate(&self, raw_key: &str) -> R<Auth> {
+        self.store.read(|db| self.authenticate_inner(db, raw_key))
+    }
+    fn authenticate_inner(&self, db: &Connection, raw_key: &str) -> R<Auth> {
+        let row = self
+            .must(
+                self.one(
+                    db,
+                    "SELECT * FROM api_keys WHERE key_hash=? AND revoked_at IS NULL",
+                    &[&hash_key(raw_key)],
+                )?,
+                "api key",
+            )
+            .map_err(|_| CoreError(401, "invalid api key".into()))?;
+        let user_id = row["user_id"].as_str().map(|s| s.to_string());
+        let actor = match &user_id {
+            Some(uid) => self
+                .one(db, "SELECT name FROM users WHERE id=?", &[uid])?
+                .and_then(|u| u["name"].as_str().map(|s| s.to_string()))
+                .unwrap_or_else(|| row["name"].as_str().unwrap_or("key").into()),
+            None => row["name"].as_str().unwrap_or("key").into(),
+        };
+        let scopes: Vec<Scope> =
+            serde_json::from_str::<Vec<String>>(row["scopes"].as_str().unwrap_or("[]"))
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|s| Scope::parse(s))
+                .collect();
+        Ok(Auth {
+            tenant_id: row["tenant_id"].as_str().unwrap_or_default().into(),
+            user_id,
+            actor,
+            scopes,
+        })
+    }
+
+    // ---------- partners ----------
+    pub fn create_partner(
+        &self,
+        auth: &Auth,
+        name: &str,
+        roles: &[String],
+        extra: &Value,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.create_partner_inner(db, auth, name, roles, extra))
+    }
+    fn create_partner_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        name: &str,
+        roles: &[String],
+        extra: &Value,
+    ) -> R<Value> {
+        let pid = id();
+        {
+            db.execute(
+                "INSERT INTO partners VALUES (?,?,?,?,?,?,?,?,?,?)",
+                params![
+                    pid,
+                    auth.tenant_id,
+                    name,
+                    extra["email"].as_str(),
+                    extra["phone"].as_str(),
+                    extra["note"].as_str(),
+                    extra["parentId"].as_str(),
+                    extra["externalRef"].as_str(),
+                    extra.get("attrs").map(|a| a.to_string()),
+                    now()
+                ],
+            )?;
+            for role in roles {
+                db.execute(
+                    "INSERT OR IGNORE INTO partner_roles VALUES (?,?,?)",
+                    params![auth.tenant_id, pid, role],
+                )?;
+            }
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "partner.create",
+                "partner",
+                &pid,
+                Some(&json!({"name": name, "roles": roles})),
+            );
+        }
+        self.get_partner_inner(db, auth, &pid)
+    }
+    pub fn get_partner(&self, auth: &Auth, pid: &str) -> R<Value> {
+        self.store.read(|db| self.get_partner_inner(db, auth, pid))
+    }
+    fn get_partner_inner(&self, db: &Connection, auth: &Auth, pid: &str) -> R<Value> {
+        let mut p = self.must(
+            self.one(
+                db,
+                "SELECT * FROM partners WHERE id=? AND tenant_id=?",
+                &[&pid, &auth.tenant_id],
+            )?,
+            "partner",
+        )?;
+        let roles = self.all(
+            db,
+            "SELECT role FROM partner_roles WHERE partner_id=? AND tenant_id=?",
+            &[&pid, &auth.tenant_id],
+        )?;
+        p["roles"] = json!(roles
+            .iter()
+            .filter_map(|r| r["role"].as_str())
+            .collect::<Vec<_>>());
+        Ok(p)
+    }
+    pub fn list_partners(&self, auth: &Auth, role: Option<&str>) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.list_partners_inner(db, auth, role))
+    }
+    fn list_partners_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        role: Option<&str>,
+    ) -> R<Vec<Value>> {
+        let ids: Vec<String> = {
+            let rows = match role {
+                Some(r) => self.all(db, "SELECT p.id FROM partners p JOIN partner_roles r ON r.partner_id=p.id WHERE p.tenant_id=? AND r.role=?",
+                    &[&auth.tenant_id, &r])?,
+                None => self.all(db, "SELECT id FROM partners WHERE tenant_id=?", &[&auth.tenant_id])?,
+            };
+            rows.iter()
+                .filter_map(|r| r["id"].as_str().map(|s| s.to_string()))
+                .collect()
+        };
+        ids.iter()
+            .map(|i| self.get_partner_inner(db, auth, i))
+            .collect()
+    }
+
+    // ---------- catalog / warehouses ----------
+    pub fn create_product(&self, auth: &Auth, name: &str, category: Option<&str>) -> R<Value> {
+        self.store
+            .write(|db| self.create_product_inner(db, auth, name, category))
+    }
+    fn create_product_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        name: &str,
+        category: Option<&str>,
+    ) -> R<Value> {
+        let pid = id();
+        db.execute(
+            "INSERT INTO products VALUES (?,?,?,?,?)",
+            params![pid, auth.tenant_id, name, category, now()],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "product.create",
+            "product",
+            &pid,
+            Some(&json!({"name": name})),
+        );
+        Ok(json!({"id": pid, "name": name, "category": category}))
+    }
+    pub fn create_sku(&self, auth: &Auth, product_id: &str, code: &str, opts: &Value) -> R<Value> {
+        self.store
+            .write(|db| self.create_sku_inner(db, auth, product_id, code, opts))
+    }
+    fn create_sku_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        product_id: &str,
+        code: &str,
+        opts: &Value,
+    ) -> R<Value> {
+        let sid = id();
+        {
+            self.must(
+                self.one(
+                    db,
+                    "SELECT id FROM products WHERE id=? AND tenant_id=?",
+                    &[&product_id, &auth.tenant_id],
+                )?,
+                "product",
+            )?;
+            let reorder = Qty::from_units(opts["reorderPoint"].as_f64().unwrap_or(0.0));
+            let max = opts["maxLevel"].as_f64().map(Qty::from_units);
+            db.execute(
+                "INSERT INTO skus VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                params![
+                    sid,
+                    auth.tenant_id,
+                    product_id,
+                    code,
+                    opts["variant"].as_str(),
+                    opts["unit"].as_str().unwrap_or("pcs"),
+                    opts["barcode"].as_str(),
+                    opts["kind"].as_str().unwrap_or("stock"),
+                    opts.get("attrs").map(|a| a.to_string()),
+                    reorder.0,
+                    max.map(|q| q.0),
+                    now()
+                ],
+            )
+            .map_err(|_| CoreError(409, format!("sku code already exists: {code}")))?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "sku.create",
+                "sku",
+                &sid,
+                Some(&json!({"code": code})),
+            );
+        }
+        self.get_sku_inner(db, auth, &sid)
+    }
+    pub fn get_sku(&self, auth: &Auth, sid: &str) -> R<Value> {
+        self.store.read(|db| self.get_sku_inner(db, auth, sid))
+    }
+    fn get_sku_inner(&self, db: &Connection, auth: &Auth, sid: &str) -> R<Value> {
+        self.must(
+            self.one(
+                db,
+                "SELECT * FROM skus WHERE id=? AND tenant_id=?",
+                &[&sid, &auth.tenant_id],
+            )?,
+            "sku",
+        )
+    }
+    pub fn sku_by_code(&self, auth: &Auth, code: &str) -> R<Value> {
+        self.store.read(|db| self.sku_by_code_inner(db, auth, code))
+    }
+    fn sku_by_code_inner(&self, db: &Connection, auth: &Auth, code: &str) -> R<Value> {
+        self.must(
+            self.one(
+                db,
+                "SELECT * FROM skus WHERE code=? AND tenant_id=?",
+                &[&code, &auth.tenant_id],
+            )?,
+            &format!("sku {code}"),
+        )
+    }
+    pub fn list_skus(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| self.list_skus_inner(db, auth))
+    }
+    fn list_skus_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        self.all(db, "SELECT s.*, p.name product_name FROM skus s JOIN products p ON p.id=s.product_id WHERE s.tenant_id=? ORDER BY s.code",
+            &[&auth.tenant_id])
+    }
+    pub fn create_warehouse(&self, auth: &Auth, name: &str) -> R<Value> {
+        self.store
+            .write(|db| self.create_warehouse_inner(db, auth, name))
+    }
+    fn create_warehouse_inner(&self, db: &Connection, auth: &Auth, name: &str) -> R<Value> {
+        let wid = id();
+        db.execute(
+            "INSERT INTO warehouses VALUES (?,?,?,?)",
+            params![wid, auth.tenant_id, name, now()],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "warehouse.create",
+            "warehouse",
+            &wid,
+            Some(&json!({"name": name})),
+        );
+        Ok(json!({"id": wid, "name": name}))
+    }
+    pub fn list_warehouses(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| self.list_warehouses_inner(db, auth))
+    }
+    fn list_warehouses_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT * FROM warehouses WHERE tenant_id=?",
+            &[&auth.tenant_id],
+        )
+    }
+    pub fn get_warehouse(&self, auth: &Auth, wid: &str) -> R<Value> {
+        self.store
+            .read(|db| self.get_warehouse_inner(db, auth, wid))
+    }
+    fn get_warehouse_inner(&self, db: &Connection, auth: &Auth, wid: &str) -> R<Value> {
+        self.must(
+            self.one(
+                db,
+                "SELECT * FROM warehouses WHERE id=? AND tenant_id=?",
+                &[&wid, &auth.tenant_id],
+            )?,
+            "warehouse",
+        )
+    }
+    pub fn create_location(&self, auth: &Auth, warehouse_id: &str, code: &str) -> R<Value> {
+        self.store
+            .write(|db| self.create_location_inner(db, auth, warehouse_id, code))
+    }
+    fn create_location_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        warehouse_id: &str,
+        code: &str,
+    ) -> R<Value> {
+        self.get_warehouse_inner(db, auth, warehouse_id)?;
+        let lid = id();
+        db.execute(
+            "INSERT INTO locations VALUES (?,?,?,?)",
+            params![lid, auth.tenant_id, warehouse_id, code],
+        )?;
+        Ok(json!({"id": lid, "warehouseId": warehouse_id, "code": code}))
+    }
+    pub fn list_locations(&self, auth: &Auth, warehouse_id: &str) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.list_locations_inner(db, auth, warehouse_id))
+    }
+    fn list_locations_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        warehouse_id: &str,
+    ) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT * FROM locations WHERE tenant_id=? AND warehouse_id=?",
+            &[&auth.tenant_id, &warehouse_id],
+        )
+    }
+}
+
+impl<S: Store> Core<S> {
+    // ---------- price lists ----------
+    pub fn create_price_list(&self, auth: &Auth, name: &str, currency: &str) -> R<Value> {
+        self.store
+            .write(|db| self.create_price_list_inner(db, auth, name, currency))
+    }
+    fn create_price_list_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        name: &str,
+        currency: &str,
+    ) -> R<Value> {
+        let pid = id();
+        db.execute(
+            "INSERT INTO price_lists VALUES (?,?,?,?,?)",
+            params![pid, auth.tenant_id, name, currency, now()],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "price_list.create",
+            "price_list",
+            &pid,
+            Some(&json!({"name": name})),
+        );
+        Ok(json!({"id": pid, "name": name, "currency": currency}))
+    }
+    pub fn set_price(
+        &self,
+        auth: &Auth,
+        list_id: &str,
+        sku_id: &str,
+        price: Option<Money>,
+        partner_id: Option<&str>,
+        multiplier: Option<f64>,
+    ) -> R<Value> {
+        self.store.write(|db| {
+            self.set_price_inner(db, auth, list_id, sku_id, price, partner_id, multiplier)
+        })
+    }
+    fn set_price_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        list_id: &str,
+        sku_id: &str,
+        price: Option<Money>,
+        partner_id: Option<&str>,
+        multiplier: Option<f64>,
+    ) -> R<Value> {
+        {
+            self.must(
+                self.one(
+                    db,
+                    "SELECT id FROM price_lists WHERE id=? AND tenant_id=?",
+                    &[&list_id, &auth.tenant_id],
+                )?,
+                "price list",
+            )?;
+        }
+        self.get_sku_inner(db, auth, sku_id)?;
+        if let Some(p) = partner_id {
+            self.get_partner_inner(db, auth, p)?;
+        }
+        db.execute("INSERT INTO price_items VALUES (?,?,?,?,?,?,?) \
+            ON CONFLICT(price_list_id, sku_id, partner_id) DO UPDATE SET price_cents=excluded.price_cents, multiplier=excluded.multiplier",
+            params![id(), auth.tenant_id, list_id, sku_id, partner_id, price.map(|m| m.0), multiplier])?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "price.set",
+            "sku",
+            sku_id,
+            Some(&json!({"priceListId": list_id, "partnerId": partner_id,
+                                "priceCents": price.map(|m| m.0), "multiplier": multiplier})),
+        );
+        Ok(json!({"ok": true}))
+    }
+    /// Partner-specific price wins; otherwise list price x partner multiplier.
+    pub fn resolve_price(
+        &self,
+        auth: &Auth,
+        list_id: &str,
+        sku_id: &str,
+        partner_id: Option<&str>,
+    ) -> R<Option<Money>> {
+        self.store
+            .read(|db| self.resolve_price_inner(db, auth, list_id, sku_id, partner_id))
+    }
+    fn resolve_price_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        list_id: &str,
+        sku_id: &str,
+        partner_id: Option<&str>,
+    ) -> R<Option<Money>> {
+        if let Some(p) = partner_id {
+            if let Some(r) = self.one(db,
+                "SELECT price_cents FROM price_items WHERE tenant_id=? AND price_list_id=? AND sku_id=? AND partner_id=? AND price_cents IS NOT NULL",
+                &[&auth.tenant_id, &list_id, &sku_id, &p])? {
+                return Ok(r["price_cents"].as_i64().map(Money));
+            }
+        }
+        let base = self.one(db,
+            "SELECT price_cents FROM price_items WHERE tenant_id=? AND price_list_id=? AND sku_id=? AND partner_id IS NULL",
+            &[&auth.tenant_id, &list_id, &sku_id])?;
+        let Some(base) = base.and_then(|b| b["price_cents"].as_i64()).map(Money) else {
+            return Ok(None);
+        };
+        if let Some(p) = partner_id {
+            if let Some(m) = self.one(db,
+                "SELECT multiplier FROM price_items WHERE tenant_id=? AND price_list_id=? AND sku_id=? AND partner_id=? AND multiplier IS NOT NULL",
+                &[&auth.tenant_id, &list_id, &sku_id, &p])? {
+                if let Some(mult) = m["multiplier"].as_f64() { return Ok(Some(base.mul_ratio(mult))); }
+            }
+        }
+        Ok(Some(base))
+    }
+    pub fn list_price_items(&self, auth: &Auth, list_id: &str) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.list_price_items_inner(db, auth, list_id))
+    }
+    fn list_price_items_inner(&self, db: &Connection, auth: &Auth, list_id: &str) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT * FROM price_items WHERE tenant_id=? AND price_list_id=?",
+            &[&auth.tenant_id, &list_id],
+        )
+    }
+
+    // ---------- stock ledger ----------
+    fn move_stock(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+        warehouse_id: &str,
+        bucket: Bucket,
+        delta: Qty,
+        kind: &str,
+        order_id: Option<&str>,
+        reason: Option<&str>,
+        reversal_of: Option<&str>,
+    ) -> R<String> {
+        let mid = id();
+        db.execute(
+            "INSERT INTO movements VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                mid,
+                auth.tenant_id,
+                sku_id,
+                warehouse_id,
+                Option::<String>::None,
+                bucket.as_str(),
+                delta.0,
+                kind,
+                order_id,
+                reversal_of,
+                reason,
+                auth.actor,
+                now()
+            ],
+        )?;
+        Ok(mid)
+    }
+    pub fn stock(
+        &self,
+        auth: &Auth,
+        sku_id: Option<&str>,
+        warehouse_id: Option<&str>,
+    ) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.stock_inner(db, auth, sku_id, warehouse_id))
+    }
+    fn stock_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: Option<&str>,
+        warehouse_id: Option<&str>,
+    ) -> R<Vec<Value>> {
+        let rows = self.all(db,
+            "SELECT s.id sku_id, s.code, s.unit, w.id warehouse_id, w.name warehouse_name, \
+             COALESCE(SUM(CASE WHEN m.bucket='on_hand' THEN m.qty_milli END),0) on_hand_milli, \
+             COALESCE(SUM(CASE WHEN m.bucket='reserved' THEN m.qty_milli END),0) reserved_milli, \
+             COALESCE(SUM(CASE WHEN m.bucket='in_transit' THEN m.qty_milli END),0) in_transit_milli, \
+             MAX(m.created_at) updated_at \
+             FROM skus s CROSS JOIN warehouses w \
+             LEFT JOIN movements m ON m.sku_id=s.id AND m.warehouse_id=w.id AND m.tenant_id=s.tenant_id \
+             WHERE s.tenant_id=? AND w.tenant_id=? AND (? IS NULL OR s.id=?) AND (? IS NULL OR w.id=?) \
+             GROUP BY s.id, w.id ORDER BY s.code, w.name",
+            &[&auth.tenant_id, &auth.tenant_id, &sku_id, &sku_id, &warehouse_id, &warehouse_id])?;
+        Ok(rows
+            .into_iter()
+            .map(|mut r| {
+                let on = Qty(r["on_hand_milli"].as_i64().unwrap_or(0));
+                let res = Qty(r["reserved_milli"].as_i64().unwrap_or(0));
+                let transit = Qty(r["in_transit_milli"].as_i64().unwrap_or(0));
+                let available = on - res;
+                r["on_hand"] = json!(on.units());
+                r["reserved"] = json!(res.units());
+                r["in_transit"] = json!(transit.units());
+                r["available"] = json!(available.units());
+                r["committable"] = json!((available + transit).units());
+                r
+            })
+            .collect())
+    }
+    pub fn movements(&self, auth: &Auth, sku_id: Option<&str>, limit: i64) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.movements_inner(db, auth, sku_id, limit))
+    }
+    fn movements_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: Option<&str>,
+        limit: i64,
+    ) -> R<Vec<Value>> {
+        self.all(db, "SELECT * FROM movements WHERE tenant_id=? AND (? IS NULL OR sku_id=?) ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            &[&auth.tenant_id, &sku_id, &sku_id, &limit])
+    }
+    pub fn adjust_stock(
+        &self,
+        auth: &Auth,
+        sku_id: &str,
+        warehouse_id: &str,
+        delta: Qty,
+        reason: &str,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.adjust_stock_inner(db, auth, sku_id, warehouse_id, delta, reason))
+    }
+    fn adjust_stock_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+        warehouse_id: &str,
+        delta: Qty,
+        reason: &str,
+    ) -> R<Value> {
+        self.get_sku_inner(db, auth, sku_id)?;
+        self.get_warehouse_inner(db, auth, warehouse_id)?;
+        if reason.is_empty() {
+            return err(400, "adjustment requires a reason");
+        }
+        let mid = {
+            let mid = self.move_stock(
+                db,
+                auth,
+                sku_id,
+                warehouse_id,
+                Bucket::OnHand,
+                delta,
+                "adjust",
+                None,
+                Some(reason),
+                None,
+            )?;
+            self.audit(db, &auth.tenant_id, &auth.actor, "stock.adjust", "sku", sku_id,
+                       Some(&json!({"warehouseId": warehouse_id, "deltaMilli": delta.0, "reason": reason, "movementId": mid})));
+            mid
+        };
+        Ok(
+            json!({"movementId": mid, "stock": self.stock_inner(db, auth, Some(sku_id), Some(warehouse_id))?}),
+        )
+    }
+    pub fn reverse_movement(&self, auth: &Auth, movement_id: &str, reason: &str) -> R<Value> {
+        self.store
+            .write(|db| self.reverse_movement_inner(db, auth, movement_id, reason))
+    }
+    fn reverse_movement_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        movement_id: &str,
+        reason: &str,
+    ) -> R<Value> {
+        let m = self.must(
+            self.one(
+                db,
+                "SELECT * FROM movements WHERE id=? AND tenant_id=?",
+                &[&movement_id, &auth.tenant_id],
+            )?,
+            "movement",
+        )?;
+        if self
+            .one(
+                db,
+                "SELECT id FROM movements WHERE tenant_id=? AND reversal_of=?",
+                &[&auth.tenant_id, &movement_id],
+            )?
+            .is_some()
+        {
+            return err(409, "movement already reversed");
+        }
+        let bucket = match m["bucket"].as_str() {
+            Some("reserved") => Bucket::Reserved,
+            Some("in_transit") => Bucket::InTransit,
+            _ => Bucket::OnHand,
+        };
+        let mid = self.move_stock(
+            db,
+            auth,
+            m["sku_id"].as_str().unwrap_or_default(),
+            m["warehouse_id"].as_str().unwrap_or_default(),
+            bucket,
+            -Qty(m["qty_milli"].as_i64().unwrap_or(0)),
+            "reversal",
+            m["order_id"].as_str(),
+            Some(reason),
+            Some(movement_id),
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "stock.reverse",
+            "movement",
+            movement_id,
+            Some(&json!({"reason": reason, "reversalId": mid})),
+        );
+        Ok(json!({"movementId": mid}))
+    }
+    pub fn alerts(&self, auth: &Auth, slow_days: i64) -> R<Vec<Value>> {
+        self.store.read(|db| self.alerts_inner(db, auth, slow_days))
+    }
+    fn alerts_inner(&self, db: &Connection, auth: &Auth, slow_days: i64) -> R<Vec<Value>> {
+        let mut out = Vec::new();
+        let cutoff = {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0)
+                - slow_days * 86400;
+            // compare lexicographically against ISO strings via date math in SQL instead
+            let _ = secs;
+            slow_days
+        };
+        for s in self.stock_inner(db, auth, None, None)? {
+            let sku = self.get_sku_inner(db, auth, s["sku_id"].as_str().unwrap_or_default())?;
+            let available = s["available"].as_f64().unwrap_or(0.0);
+            let on_hand = s["on_hand"].as_f64().unwrap_or(0.0);
+            let reorder = Qty(sku["reorder_milli"].as_i64().unwrap_or(0)).units();
+            let mut push = |kind: &str, extra: Value| {
+                let mut a = s.clone();
+                a["type"] = json!(kind);
+                if let (Some(o), Some(e)) = (a.as_object_mut(), extra.as_object()) {
+                    for (k, v) in e {
+                        o.insert(k.clone(), v.clone());
+                    }
+                }
+                out.push(a);
+            };
+            if available <= 0.0 && (on_hand > 0.0 || reorder > 0.0) {
+                push("out_of_stock", json!({}));
+            } else if available <= reorder {
+                push("low_stock", json!({"reorder_point": reorder}));
+            }
+            if let Some(max) = sku["max_milli"].as_i64() {
+                if on_hand > Qty(max).units() {
+                    push("overstock", json!({"max_level": Qty(max).units()}));
+                }
+            }
+            if on_hand > 0.0 {
+                let last = self.one(db,
+                    "SELECT MAX(created_at) t, julianday('now') - julianday(MAX(created_at)) age_days \
+                     FROM movements WHERE tenant_id=? AND sku_id=? AND warehouse_id=? AND bucket='on_hand' AND qty_milli<0",
+                    &[&auth.tenant_id, &s["sku_id"].as_str(), &s["warehouse_id"].as_str()])?;
+                let age = last.as_ref().and_then(|l| l["age_days"].as_f64());
+                if age.map(|a| a > cutoff as f64).unwrap_or(true) {
+                    push(
+                        "slow_moving",
+                        json!({"last_issue_at": last.and_then(|l| l.get("t").cloned()).unwrap_or(Value::Null)}),
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    // ---------- orders ----------
+    fn conversion_factor(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+        from: &str,
+        to: &str,
+    ) -> R<f64> {
+        let row = self.one(
+            db,
+            "SELECT factor FROM unit_conversions WHERE tenant_id=? AND from_unit=? AND to_unit=? \
+             AND (sku_id=? OR sku_id IS NULL) ORDER BY sku_id IS NULL LIMIT 1",
+            &[&auth.tenant_id, &from, &to, &sku_id],
+        )?;
+        row.and_then(|r| r["factor"].as_f64())
+            .ok_or_else(|| CoreError(400, format!("no unit conversion {from} -> {to}")))
+    }
+    pub fn set_unit_conversion(
+        &self,
+        auth: &Auth,
+        from: &str,
+        to: &str,
+        factor: f64,
+        sku_id: Option<&str>,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.set_unit_conversion_inner(db, auth, from, to, factor, sku_id))
+    }
+    fn set_unit_conversion_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        from: &str,
+        to: &str,
+        factor: f64,
+        sku_id: Option<&str>,
+    ) -> R<Value> {
+        db.execute("INSERT INTO unit_conversions VALUES (?,?,?,?,?,?) \
+            ON CONFLICT(tenant_id, sku_id, from_unit, to_unit) DO UPDATE SET factor=excluded.factor",
+            params![id(), auth.tenant_id, sku_id, from, to, factor])?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "unit_conversion.set",
+            "sku",
+            sku_id.unwrap_or("-"),
+            Some(&json!({"fromUnit": from, "toUnit": to, "factor": factor})),
+        );
+        Ok(json!({"ok": true}))
+    }
+    fn insert_line(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+        input: &Value,
+        l: &Value,
+    ) -> R<()> {
+        let has_sku = l["skuId"].is_string() || l["skuCode"].is_string();
+        let sku = if has_sku {
+            Some(match l["skuId"].as_str() {
+                Some(sid) => self.get_sku_inner(db, auth, sid)?,
+                None => {
+                    self.sku_by_code_inner(db, auth, l["skuCode"].as_str().unwrap_or_default())?
+                }
+            })
+        } else {
+            None
+        };
+        if sku.is_none() && l.get("attrs").is_none() {
+            return err(400, "order line needs skuId/skuCode or configured attrs");
+        }
+        let mut qty = Qty::from_units(l["qty"].as_f64().unwrap_or(0.0));
+        let unit = l["unit"].as_str().map(|s| s.to_string()).or_else(|| {
+            sku.as_ref()
+                .and_then(|s| s["unit"].as_str().map(|u| u.to_string()))
+        });
+        if let (Some(s), Some(u)) = (&sku, &unit) {
+            let base = s["unit"].as_str().unwrap_or("pcs");
+            if u != base {
+                qty = qty.mul_ratio(self.conversion_factor(
+                    db,
+                    auth,
+                    s["id"].as_str().unwrap_or_default(),
+                    u,
+                    base,
+                )?);
+            }
+        }
+        let mut price = l["unitPrice"]
+            .as_f64()
+            .map(Money::from_dollars)
+            .or_else(|| l["unitPriceCents"].as_i64().map(Money));
+        if price.is_none() {
+            if let (Some(s), Some(list)) = (&sku, input["priceListId"].as_str()) {
+                price = self.resolve_price_inner(
+                    db,
+                    auth,
+                    list,
+                    s["id"].as_str().unwrap_or_default(),
+                    input["partnerId"].as_str(),
+                )?;
+            }
+        }
+        db.execute(
+            "INSERT INTO order_lines VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                id(),
+                auth.tenant_id,
+                oid,
+                sku.as_ref().and_then(|s| s["id"].as_str()),
+                qty.0,
+                unit,
+                price.map(|m| m.0),
+                l.get("attrs").map(|a| a.to_string()),
+                l["bomRef"].as_str(),
+                0i64,
+                0i64,
+                l["countedQty"].as_f64().map(|q| Qty::from_units(q).0)
+            ],
+        )?;
+        Ok(())
+    }
+    pub fn create_order(&self, auth: &Auth, input: &Value) -> R<Value> {
+        self.store
+            .write(|db| self.create_order_inner(db, auth, input))
+    }
+    fn create_order_inner(&self, db: &Connection, auth: &Auth, input: &Value) -> R<Value> {
+        let otype = OrderType::parse(input["type"].as_str().unwrap_or_default())
+            .ok_or_else(|| CoreError(400, format!("unknown order type: {}", input["type"])))?;
+        let lines = input["lines"].as_array().cloned().unwrap_or_default();
+        if lines.is_empty() {
+            return err(400, "order needs at least one line");
+        }
+        if let Some(p) = input["partnerId"].as_str() {
+            self.get_partner_inner(db, auth, p)?;
+        }
+        if let Some(w) = input["warehouseId"].as_str() {
+            self.get_warehouse_inner(db, auth, w)?;
+        }
+        if let Some(w) = input["toWarehouseId"].as_str() {
+            self.get_warehouse_inner(db, auth, w)?;
+        }
+        if let Some(key) = input["idempotencyKey"].as_str() {
+            if let Some(dup) = self.one(
+                db,
+                "SELECT id, type FROM orders WHERE tenant_id=? AND idempotency_key=?",
+                &[&auth.tenant_id, &key],
+            )? {
+                if dup["type"].as_str() != Some(otype.as_str()) {
+                    return err(409, "idempotency key already used with different content");
+                }
+                let dup_id = dup["id"].as_str().unwrap_or_default().to_string();
+                return self.get_order_inner(db, auth, &dup_id); // idempotent replay
+            }
+        }
+        let oid = id();
+        {
+            db.execute(
+                "INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                params![
+                    oid,
+                    auth.tenant_id,
+                    otype.as_str(),
+                    OrderStatus::Draft.as_str(),
+                    input["partnerId"].as_str(),
+                    input["warehouseId"].as_str(),
+                    input["toWarehouseId"].as_str(),
+                    input["externalRef"].as_str(),
+                    input["idempotencyKey"].as_str(),
+                    Option::<String>::None,
+                    input["note"].as_str(),
+                    auth.actor,
+                    now(),
+                    now()
+                ],
+            )?;
+        }
+        for l in &lines {
+            self.insert_line(db, auth, &oid, input, l)?;
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "order.create",
+            "order",
+            &oid,
+            Some(&json!({"type": otype.as_str(), "lines": lines.len()})),
+        );
+        self.get_order_inner(db, auth, &oid)
+    }
+    pub fn get_order(&self, auth: &Auth, oid: &str) -> R<Value> {
+        self.store.read(|db| self.get_order_inner(db, auth, oid))
+    }
+    fn get_order_inner(&self, db: &Connection, auth: &Auth, oid: &str) -> R<Value> {
+        let mut o = self.must(
+            self.one(
+                db,
+                "SELECT * FROM orders WHERE id=? AND tenant_id=?",
+                &[&oid, &auth.tenant_id],
+            )?,
+            "order",
+        )?;
+        let lines = self.all(
+            db,
+            "SELECT l.*, s.code sku_code FROM order_lines l LEFT JOIN skus s ON s.id=l.sku_id \
+             WHERE l.order_id=? AND l.tenant_id=?",
+            &[&oid, &auth.tenant_id],
+        )?;
+        o["lines"] = json!(lines
+            .into_iter()
+            .map(|mut l| {
+                l["qty"] = json!(Qty(l["qty_milli"].as_i64().unwrap_or(0)).units());
+                l["unit_price"] = match l["unit_price_cents"].as_i64() {
+                    Some(c) => json!(Money(c).dollars()),
+                    None => Value::Null,
+                };
+                l
+            })
+            .collect::<Vec<_>>());
+        Ok(o)
+    }
+    pub fn list_orders(
+        &self,
+        auth: &Auth,
+        otype: Option<&str>,
+        status: Option<&str>,
+    ) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.list_orders_inner(db, auth, otype, status))
+    }
+    fn list_orders_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        otype: Option<&str>,
+        status: Option<&str>,
+    ) -> R<Vec<Value>> {
+        self.all(db, "SELECT * FROM orders WHERE tenant_id=? AND (? IS NULL OR type=?) AND (? IS NULL OR status=?) ORDER BY created_at DESC, rowid DESC",
+            &[&auth.tenant_id, &otype, &otype, &status, &status])
+    }
+    fn set_status(&self, db: &Connection, auth: &Auth, oid: &str, status: OrderStatus) -> R<()> {
+        db.execute(
+            "UPDATE orders SET status=?, updated_at=? WHERE id=? AND tenant_id=?",
+            params![status.as_str(), now(), oid, auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            &format!("order.{}", status.as_str()),
+            "order",
+            oid,
+            None,
+        );
+        Ok(())
+    }
+    fn lines_of(&self, db: &Connection, auth: &Auth, oid: &str) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT * FROM order_lines WHERE order_id=? AND tenant_id=?",
+            &[&oid, &auth.tenant_id],
+        )
+    }
+    fn is_stock_line(&self, db: &Connection, auth: &Auth, l: &Value) -> bool {
+        let Some(sku_id) = l["sku_id"].as_str() else {
+            return false;
+        };
+        match self.one(
+            db,
+            "SELECT kind FROM skus WHERE id=? AND tenant_id=?",
+            &[&sku_id, &auth.tenant_id],
+        ) {
+            Ok(Some(s)) => s["kind"].as_str() == Some("stock"),
+            _ => true,
+        }
+    }
+    pub fn confirm_order(&self, auth: &Auth, oid: &str) -> R<Value> {
+        self.store
+            .write(|db| self.confirm_order_inner(db, auth, oid))
+    }
+    fn confirm_order_inner(&self, db: &Connection, auth: &Auth, oid: &str) -> R<Value> {
+        let o = self.get_order_inner(db, auth, oid)?;
+        let status = OrderStatus::parse(o["status"].as_str().unwrap_or_default());
+        if status != OrderStatus::Draft {
+            return err(
+                409,
+                format!("cannot confirm order in status {}", status.as_str()),
+            );
+        }
+        let otype = OrderType::parse(o["type"].as_str().unwrap_or_default())
+            .ok_or_else(|| CoreError(500, "corrupt order type".into()))?;
+        let wh = o["warehouse_id"].as_str().unwrap_or_default().to_string();
+        if wh.is_empty() {
+            return err(400, "order has no warehouse");
+        }
+        // count diffs need current stock before taking the write lock path
+        let lines = self.lines_of(db, auth, oid)?;
+        for l in &lines {
+            if !self.is_stock_line(db, auth, l) {
+                continue;
+            }
+            let sku = l["sku_id"].as_str().unwrap_or_default();
+            let qty = Qty(l["qty_milli"].as_i64().unwrap_or(0));
+            match otype {
+                OrderType::Sales => {
+                    let avail: i64 = db.query_row(
+                        "SELECT COALESCE(SUM(CASE WHEN bucket='on_hand' THEN qty_milli                          WHEN bucket='reserved' THEN -qty_milli ELSE 0 END),0)                          FROM movements WHERE tenant_id=? AND sku_id=? AND warehouse_id=?",
+                        params![auth.tenant_id, sku, wh], |r| r.get(0))?;
+                    if qty.0 > avail {
+                        return err(
+                            409,
+                            format!(
+                                "insufficient available stock: need {}, available {}",
+                                qty.units(),
+                                Qty(avail).units()
+                            ),
+                        );
+                    }
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        &wh,
+                        Bucket::Reserved,
+                        qty,
+                        "reserve",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Purchase => {
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        &wh,
+                        Bucket::InTransit,
+                        qty,
+                        "in_transit",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Return => {
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        &wh,
+                        Bucket::OnHand,
+                        qty,
+                        "receipt",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Count => {
+                    let counted = l["counted_milli"]
+                        .as_i64()
+                        .ok_or_else(|| CoreError(400, "count line missing countedQty".into()))?;
+                    let cur: i64 = db.query_row(
+                        "SELECT COALESCE(SUM(qty_milli),0) FROM movements WHERE tenant_id=? AND sku_id=? AND warehouse_id=? AND bucket='on_hand'",
+                        params![auth.tenant_id, sku, wh], |r| r.get(0))?;
+                    let diff = Qty(counted - cur);
+                    if diff != Qty::ZERO {
+                        self.move_stock(
+                            db,
+                            auth,
+                            sku,
+                            &wh,
+                            Bucket::OnHand,
+                            diff,
+                            "adjust",
+                            Some(oid),
+                            Some("stock count"),
+                            None,
+                        )?;
+                    }
+                }
+                OrderType::Transfer => {}
+            }
+        }
+        let next = match otype {
+            OrderType::Count | OrderType::Return => OrderStatus::Completed,
+            OrderType::Purchase | OrderType::Sales | OrderType::Transfer => OrderStatus::Confirmed,
+        };
+        self.set_status(db, auth, oid, next)?;
+        self.get_order_inner(db, auth, oid)
+    }
+    pub fn ship_order(&self, auth: &Auth, oid: &str, shipped: Option<&Value>) -> R<Value> {
+        self.store
+            .write(|db| self.ship_order_inner(db, auth, oid, shipped))
+    }
+    fn ship_order_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+        shipped: Option<&Value>,
+    ) -> R<Value> {
+        let o = self.get_order_inner(db, auth, oid)?;
+        if OrderStatus::parse(o["status"].as_str().unwrap_or_default()) != OrderStatus::Confirmed {
+            return err(409, format!("cannot ship order in status {}", o["status"]));
+        }
+        let otype = OrderType::parse(o["type"].as_str().unwrap_or_default())
+            .ok_or_else(|| CoreError(500, "corrupt order type".into()))?;
+        if !matches!(otype, OrderType::Sales | OrderType::Transfer) {
+            return err(400, format!("{} orders do not ship", otype.as_str()));
+        }
+        let wh = o["warehouse_id"].as_str().unwrap_or_default().to_string();
+        let mut all_shipped = true;
+        for l in self.lines_of(db, auth, oid)? {
+            let ordered = Qty(l["qty_milli"].as_i64().unwrap_or(0));
+            let already = Qty(l["shipped_milli"].as_i64().unwrap_or(0));
+            let remaining = ordered - already;
+            // shipped map = quantity shipping now; absent = ship all remaining
+            let qty = shipped
+                .and_then(|s| s[l["id"].as_str().unwrap_or_default()].as_f64())
+                .map(Qty::from_units)
+                .unwrap_or(remaining);
+            if qty.0 < 0 || qty.0 > remaining.0 {
+                return err(
+                    400,
+                    format!(
+                        "ship qty {} exceeds remaining {}",
+                        qty.units(),
+                        remaining.units()
+                    ),
+                );
+            }
+            if qty.0 < remaining.0 {
+                all_shipped = false;
+            }
+            if qty.0 == 0 {
+                continue;
+            }
+            db.execute(
+                "UPDATE order_lines SET shipped_milli=? WHERE id=? AND tenant_id=?",
+                params![already.0 + qty.0, l["id"].as_str(), auth.tenant_id],
+            )?;
+            if !self.is_stock_line(db, auth, &l) {
+                continue;
+            }
+            let sku = l["sku_id"].as_str().unwrap_or_default();
+            self.move_stock(
+                db,
+                auth,
+                sku,
+                &wh,
+                Bucket::OnHand,
+                -qty,
+                "issue",
+                Some(oid),
+                None,
+                None,
+            )?;
+            match otype {
+                OrderType::Sales => {
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        &wh,
+                        Bucket::Reserved,
+                        -qty,
+                        "release",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Transfer => {
+                    let to = o["to_warehouse_id"].as_str().unwrap_or_default();
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        to,
+                        Bucket::InTransit,
+                        qty,
+                        "in_transit",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Purchase | OrderType::Return | OrderType::Count => {}
+            }
+        }
+        if all_shipped {
+            self.set_status(db, auth, oid, OrderStatus::Shipped)?;
+        }
+        self.get_order_inner(db, auth, oid)
+    }
+    pub fn receive_order(&self, auth: &Auth, oid: &str, received: Option<&Value>) -> R<Value> {
+        self.store
+            .write(|db| self.receive_order_inner(db, auth, oid, received))
+    }
+    fn receive_order_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+        received: Option<&Value>,
+    ) -> R<Value> {
+        let o = self.get_order_inner(db, auth, oid)?;
+        let otype = OrderType::parse(o["type"].as_str().unwrap_or_default())
+            .ok_or_else(|| CoreError(500, "corrupt order type".into()))?;
+        let status = OrderStatus::parse(o["status"].as_str().unwrap_or_default());
+        let ok = match otype {
+            OrderType::Purchase => status == OrderStatus::Confirmed,
+            OrderType::Sales | OrderType::Return | OrderType::Transfer | OrderType::Count => {
+                status == OrderStatus::Shipped
+            }
+        };
+        if !ok {
+            return err(
+                409,
+                format!("cannot receive order in status {}", status.as_str()),
+            );
+        }
+        let mut shortages: Vec<String> = Vec::new();
+        for l in self.lines_of(db, auth, oid)? {
+            let expected = if otype == OrderType::Purchase {
+                Qty(l["qty_milli"].as_i64().unwrap_or(0))
+            } else {
+                let shipped = l["shipped_milli"].as_i64().unwrap_or(0);
+                Qty(if shipped != 0 {
+                    shipped
+                } else {
+                    l["qty_milli"].as_i64().unwrap_or(0)
+                })
+            };
+            let qty = received
+                .and_then(|s| s[l["id"].as_str().unwrap_or_default()].as_f64())
+                .map(Qty::from_units)
+                .unwrap_or(expected);
+            db.execute(
+                "UPDATE order_lines SET received_milli=? WHERE id=? AND tenant_id=?",
+                params![qty.0, l["id"].as_str(), auth.tenant_id],
+            )?;
+            if qty < expected {
+                shortages.push(format!(
+                    "{}: expected {}, received {}",
+                    l["sku_id"].as_str().unwrap_or("line"),
+                    expected.units(),
+                    qty.units()
+                ));
+            }
+            if !self.is_stock_line(db, auth, &l) {
+                continue;
+            }
+            let sku = l["sku_id"].as_str().unwrap_or_default();
+            match otype {
+                OrderType::Purchase => {
+                    let wh = o["warehouse_id"].as_str().unwrap_or_default();
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        wh,
+                        Bucket::InTransit,
+                        -expected,
+                        "in_transit",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        wh,
+                        Bucket::OnHand,
+                        qty,
+                        "receipt",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                OrderType::Transfer => {
+                    let to = o["to_warehouse_id"].as_str().unwrap_or_default();
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        to,
+                        Bucket::InTransit,
+                        -expected,
+                        "in_transit",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                    self.move_stock(
+                        db,
+                        auth,
+                        sku,
+                        to,
+                        Bucket::OnHand,
+                        qty,
+                        "receipt",
+                        Some(oid),
+                        None,
+                        None,
+                    )?;
+                }
+                // sales receipt = customer confirmation, no stock change
+                OrderType::Sales | OrderType::Return | OrderType::Count => {}
+            }
+        }
+        if !shortages.is_empty() {
+            db.execute(
+                "UPDATE orders SET shortage_note=? WHERE id=? AND tenant_id=?",
+                params![shortages.join("; "), oid, auth.tenant_id],
+            )?;
+        }
+        self.set_status(
+            db,
+            auth,
+            oid,
+            if shortages.is_empty() {
+                OrderStatus::Completed
+            } else {
+                OrderStatus::Received
+            },
+        )?;
+        let mut order = self.get_order_inner(db, auth, oid)?;
+        order["shortages"] = json!(shortages);
+        Ok(order)
+    }
+    pub fn cancel_order(&self, auth: &Auth, oid: &str, reason: &str) -> R<Value> {
+        self.store
+            .write(|db| self.cancel_order_inner(db, auth, oid, reason))
+    }
+    fn cancel_order_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+        reason: &str,
+    ) -> R<Value> {
+        let o = self.get_order_inner(db, auth, oid)?;
+        let status = OrderStatus::parse(o["status"].as_str().unwrap_or_default());
+        match status {
+            OrderStatus::Draft | OrderStatus::Confirmed => {}
+            s @ (OrderStatus::Shipped
+            | OrderStatus::Received
+            | OrderStatus::Completed
+            | OrderStatus::Cancelled) => {
+                return err(409, format!("cannot cancel order in status {}", s.as_str()))
+            }
+        }
+        let otype = OrderType::parse(o["type"].as_str().unwrap_or_default())
+            .ok_or_else(|| CoreError(500, "corrupt order type".into()))?;
+        if status == OrderStatus::Confirmed {
+            for l in self.lines_of(db, auth, oid)? {
+                if !self.is_stock_line(db, auth, &l) {
+                    continue;
+                }
+                let sku = l["sku_id"].as_str().unwrap_or_default();
+                let wh = o["warehouse_id"].as_str().unwrap_or_default();
+                let qty =
+                    -Qty(l["qty_milli"].as_i64().unwrap_or(0)
+                        - l["shipped_milli"].as_i64().unwrap_or(0));
+                let why = if reason.is_empty() {
+                    "order cancelled"
+                } else {
+                    reason
+                };
+                match otype {
+                    OrderType::Sales => {
+                        self.move_stock(
+                            db,
+                            auth,
+                            sku,
+                            wh,
+                            Bucket::Reserved,
+                            qty,
+                            "reversal",
+                            Some(oid),
+                            Some(why),
+                            None,
+                        )?;
+                    }
+                    OrderType::Purchase => {
+                        self.move_stock(
+                            db,
+                            auth,
+                            sku,
+                            wh,
+                            Bucket::InTransit,
+                            qty,
+                            "reversal",
+                            Some(oid),
+                            Some(why),
+                            None,
+                        )?;
+                    }
+                    OrderType::Return | OrderType::Transfer | OrderType::Count => {}
+                }
+            }
+        }
+        self.set_status(db, auth, oid, OrderStatus::Cancelled)?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "order.cancel.reason",
+            "order",
+            oid,
+            Some(&json!({"reason": reason})),
+        );
+        self.get_order_inner(db, auth, oid)
+    }
+    pub fn update_order_lines(&self, auth: &Auth, oid: &str, lines: &[Value]) -> R<Value> {
+        self.store
+            .write(|db| self.update_order_lines_inner(db, auth, oid, lines))
+    }
+    fn update_order_lines_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+        lines: &[Value],
+    ) -> R<Value> {
+        let o = self.get_order_inner(db, auth, oid)?;
+        if OrderStatus::parse(o["status"].as_str().unwrap_or_default()) != OrderStatus::Draft {
+            return err(
+                409,
+                "only draft orders can be changed; cancel and recreate otherwise",
+            );
+        }
+        let before = self.lines_of(db, auth, oid)?;
+        {
+            db.execute(
+                "DELETE FROM order_lines WHERE order_id=? AND tenant_id=?",
+                params![oid, auth.tenant_id],
+            )?;
+        }
+        for l in lines {
+            self.insert_line(db, auth, oid, &json!({}), l)?;
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "order.change",
+            "order",
+            oid,
+            Some(&json!({"before": before, "after": lines})),
+        );
+        self.get_order_inner(db, auth, oid)
+    }
+
+    // ---------- proposals (AI propose -> human confirm) ----------
+    pub fn create_proposal(
+        &self,
+        auth: &Auth,
+        ptype: &str,
+        payload: &Value,
+        idempotency_key: Option<&str>,
+    ) -> R<Value> {
+        self.store
+            .write(|db| self.create_proposal_inner(db, auth, ptype, payload, idempotency_key))
+    }
+    fn create_proposal_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        ptype: &str,
+        payload: &Value,
+        idempotency_key: Option<&str>,
+    ) -> R<Value> {
+        let content_hash = hash_key(&format!("{ptype}:{}", payload));
+        if let Some(key) = idempotency_key {
+            if let Some(dup) = self.one(
+                db,
+                "SELECT * FROM proposals WHERE tenant_id=? AND idempotency_key=?",
+                &[&auth.tenant_id, &key],
+            )? {
+                if dup["content_hash"].as_str() != Some(content_hash.as_str()) {
+                    return err(409, "idempotency key already used with different content");
+                }
+                return Ok(
+                    json!({"id": dup["id"], "type": dup["type"], "status": dup["status"],
+                    "payload": serde_json::from_str::<Value>(dup["payload"].as_str().unwrap_or("{}")).unwrap_or(json!({}))}),
+                );
+            }
+        }
+        let pid = id();
+        let data_version: i64 = db.query_row(
+            "SELECT COUNT(*) FROM movements WHERE tenant_id=?",
+            params![auth.tenant_id],
+            |r| r.get(0),
+        )?;
+        db.execute(
+            "INSERT INTO proposals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                pid,
+                auth.tenant_id,
+                ptype,
+                payload.to_string(),
+                "pending",
+                auth.actor,
+                Option::<String>::None,
+                Option::<String>::None,
+                idempotency_key,
+                content_hash,
+                now_plus_days(7),
+                data_version,
+                now(),
+                Option::<String>::None
+            ],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "proposal.create",
+            "proposal",
+            &pid,
+            Some(&json!({"type": ptype})),
+        );
+        Ok(json!({"id": pid, "type": ptype, "status": "pending", "payload": payload}))
+    }
+    pub fn list_proposals(&self, auth: &Auth, status: Option<&str>) -> R<Vec<Value>> {
+        self.store
+            .read(|db| self.list_proposals_inner(db, auth, status))
+    }
+    fn list_proposals_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        status: Option<&str>,
+    ) -> R<Vec<Value>> {
+        let rows = self.all(db, "SELECT * FROM proposals WHERE tenant_id=? AND (? IS NULL OR status=?) ORDER BY created_at DESC, rowid DESC",
+            &[&auth.tenant_id, &status, &status])?;
+        Ok(rows
+            .into_iter()
+            .map(|mut p| {
+                p["payload"] = serde_json::from_str(p["payload"].as_str().unwrap_or("{}"))
+                    .unwrap_or(json!({}));
+                p
+            })
+            .collect())
+    }
+    pub fn get_proposal(&self, auth: &Auth, pid: &str) -> R<Value> {
+        self.store.read(|db| self.get_proposal_inner(db, auth, pid))
+    }
+    fn get_proposal_inner(&self, db: &Connection, auth: &Auth, pid: &str) -> R<Value> {
+        let mut p = self.must(
+            self.one(
+                db,
+                "SELECT * FROM proposals WHERE id=? AND tenant_id=?",
+                &[&pid, &auth.tenant_id],
+            )?,
+            "proposal",
+        )?;
+        p["payload"] =
+            serde_json::from_str(p["payload"].as_str().unwrap_or("{}")).unwrap_or(json!({}));
+        Ok(p)
+    }
+    pub fn decide_proposal(&self, auth: &Auth, pid: &str, approve: bool) -> R<Value> {
+        self.store
+            .write(|db| self.decide_proposal_inner(db, auth, pid, approve))
+    }
+    fn decide_proposal_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        pid: &str,
+        approve: bool,
+    ) -> R<Value> {
+        let p = self.get_proposal_inner(db, auth, pid)?;
+        if p["status"].as_str() != Some("pending") {
+            return err(
+                409,
+                format!(
+                    "proposal already {}",
+                    p["status"].as_str().unwrap_or_default()
+                ),
+            );
+        }
+        if approve {
+            let expect = hash_key(&format!(
+                "{}:{}",
+                p["type"].as_str().unwrap_or_default(),
+                p["payload"]
+            ));
+            if p["content_hash"].as_str() != Some(expect.as_str()) {
+                return err(409, "proposal content was modified after submission");
+            }
+            if let Some(exp) = p["expires_at"].as_str() {
+                if exp < now().as_str() {
+                    return err(409, "proposal expired");
+                }
+            }
+            let stock_affecting = matches!(
+                p["type"].as_str(),
+                Some("adjust_stock") | Some("ship_order") | Some("confirm_order")
+            );
+            if stock_affecting {
+                let current: i64 = db.query_row(
+                    "SELECT COUNT(*) FROM movements WHERE tenant_id=?",
+                    params![auth.tenant_id],
+                    |r| r.get(0),
+                )?;
+                if p["data_version"].as_i64() != Some(current) {
+                    return err(
+                        409,
+                        "stock data changed since proposal; re-propose with fresh data",
+                    );
+                }
+            }
+        }
+        let result = if approve {
+            Some(self.execute_proposal(
+                db,
+                auth,
+                p["type"].as_str().unwrap_or_default(),
+                &p["payload"],
+            )?)
+        } else {
+            None
+        };
+        db.execute("UPDATE proposals SET status=?, decided_by=?, decided_at=?, result=? WHERE id=? AND tenant_id=?",
+            params![if approve { "approved" } else { "rejected" }, auth.actor, now(),
+                    result.as_ref().map(|r| r.to_string()), pid, auth.tenant_id])?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            if approve {
+                "proposal.approve"
+            } else {
+                "proposal.reject"
+            },
+            "proposal",
+            pid,
+            Some(&json!({"type": p["type"]})),
+        );
+        Ok(
+            json!({"id": pid, "status": if approve { "approved" } else { "rejected" }, "result": result}),
+        )
+    }
+    fn execute_proposal(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        ptype: &str,
+        payload: &Value,
+    ) -> R<Value> {
+        match ptype {
+            "create_order" => self.create_order_inner(db, auth, payload),
+            "confirm_order" => {
+                self.confirm_order_inner(db, auth, payload["orderId"].as_str().unwrap_or_default())
+            }
+            "ship_order" => self.ship_order_inner(
+                db,
+                auth,
+                payload["orderId"].as_str().unwrap_or_default(),
+                None,
+            ),
+            "receive_order" => self.receive_order_inner(
+                db,
+                auth,
+                payload["orderId"].as_str().unwrap_or_default(),
+                None,
+            ),
+            "cancel_order" => self.cancel_order_inner(
+                db,
+                auth,
+                payload["orderId"].as_str().unwrap_or_default(),
+                payload["reason"].as_str().unwrap_or_default(),
+            ),
+            "adjust_stock" => self.adjust_stock_inner(
+                db,
+                auth,
+                payload["skuId"].as_str().unwrap_or_default(),
+                payload["warehouseId"].as_str().unwrap_or_default(),
+                Qty::from_units(payload["delta"].as_f64().unwrap_or(0.0)),
+                payload["reason"].as_str().unwrap_or("proposal"),
+            ),
+            "set_price" => self.set_price_inner(
+                db,
+                auth,
+                payload["priceListId"].as_str().unwrap_or_default(),
+                payload["skuId"].as_str().unwrap_or_default(),
+                payload["price"].as_f64().map(Money::from_dollars),
+                payload["partnerId"].as_str(),
+                payload["multiplier"].as_f64(),
+            ),
+            other => err(400, format!("unknown proposal type: {other}")),
+        }
+    }
+
+    pub fn audit_log(&self, auth: &Auth, limit: i64) -> R<Vec<Value>> {
+        self.store.read(|db| self.audit_log_inner(db, auth, limit))
+    }
+    fn audit_log_inner(&self, db: &Connection, auth: &Auth, limit: i64) -> R<Vec<Value>> {
+        self.all(db, "SELECT * FROM audit_log WHERE tenant_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            &[&auth.tenant_id, &limit])
+    }
+    pub fn export_all(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| self.export_all_inner(db, auth))
+    }
+    fn export_all_inner(&self, db: &Connection, auth: &Auth) -> R<Value> {
+        let dump = |table: &str| {
+            self.all(
+                db,
+                &format!("SELECT * FROM {table} WHERE tenant_id=?"),
+                &[&auth.tenant_id],
+            )
+        };
+        Ok(json!({
+            "exportedAt": now(),
+            "tenant": self.one(db, "SELECT * FROM tenants WHERE id=?", &[&auth.tenant_id])?,
+            "users": self.all(db, "SELECT id,name,email,role,created_at FROM users WHERE tenant_id=?", &[&auth.tenant_id])?,
+            "partners": dump("partners")?, "products": dump("products")?, "skus": dump("skus")?,
+            "warehouses": dump("warehouses")?, "locations": dump("locations")?,
+            "priceLists": dump("price_lists")?, "priceItems": dump("price_items")?,
+            "orders": dump("orders")?, "orderLines": dump("order_lines")?,
+            "movements": dump("movements")?, "proposals": dump("proposals")?,
+            "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
+        }))
+    }
+}

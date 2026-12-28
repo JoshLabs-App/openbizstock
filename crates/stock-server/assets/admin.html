@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBizStock 管理台</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f5;color:#1c2420}
+ header{background:#17352a;color:#fff;padding:14px 20px}
+ header b{font-size:18px} header span{opacity:.75;font-size:13px;margin-left:8px}
+ main{max-width:1000px;margin:0 auto;padding:16px}
+ .card{background:#fff;border:1px solid #dde3de;border-radius:10px;padding:16px;margin:14px 0}
+ table{width:100%;border-collapse:collapse;font-size:14px}
+ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eef1ee}
+ button{background:#1d6b4f;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+ button.ghost{background:#fff;color:#1d6b4f;border:1px solid #1d6b4f}
+ input{padding:7px;border:1px solid #c9d2ca;border-radius:6px;width:340px;max-width:90%}
+ .muted{color:#6b776e;font-size:13px} .err{color:#b3261e}
+</style></head><body>
+<header><b>OpenBizStock</b><span>OPEN 进销存 · 软件全公开，库存全私密</span></header>
+<main>
+ <div class="card">
+   <label>API Key <input id="key" type="password" placeholder="obs_..."></label>
+   <button onclick="saveKey()">连接</button>
+   <span id="msg" class="muted"></span>
+ </div>
+ <div class="card"><h3>库存</h3><div id="stock" class="muted">未连接</div></div>
+ <div class="card"><h3>订单</h3><div id="orders" class="muted">未连接</div></div>
+ <div class="card"><h3>例外工作台 · AI 提议（人工确认后才落账）</h3><div id="proposals" class="muted">未连接</div></div>
+ <div class="card"><h3>预警</h3><div id="alerts" class="muted">未连接</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let key=new URLSearchParams(location.hash.slice(1)).get('key')||localStorage.getItem('obs_key')||'';
+$('key').value=key;
+async function api(path,method='GET'){
+  const r=await fetch(path,{method,headers:{Authorization:'Bearer '+key}});
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.error||r.status);
+  return d;
+}
+function table(rows,cols){
+  if(!rows.length) return '<span class="muted">暂无数据</span>';
+  return '<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+
+    rows.map(r=>'<tr>'+cols.map(c=>'<td>'+(c[2]?c[2](r):(r[c[0]]??''))+'</td>').join('')+'</tr>').join('')+'</table>';
+}
+async function refresh(){
+  if(!key) return;
+  try{
+    const stock=await api('/api/stock');
+    $('stock').innerHTML=table(stock,[['code','SKU'],['warehouse_name','仓库'],['on_hand','在库'],['reserved','预留'],['in_transit','在途'],['available','可用'],['committable','可承诺量'],['updated_at','更新时间']]);
+    const orders=await api('/api/orders');
+    $('orders').innerHTML=table(orders,[['type','类型'],['status','状态'],['shortage_note','缺货'],['created_at','创建时间']]);
+    const props=await api('/api/proposals?status=pending');
+    $('proposals').innerHTML=table(props,[['type','类型'],['requested_by','提议人'],
+      ['payload','内容',r=>'<code>'+JSON.stringify(r.payload).slice(0,120)+'</code>'],
+      ['id','操作',r=>'<button onclick="decide(\''+r.id+'\',\'approve\')">确认落账</button> <button class="ghost" onclick="decide(\''+r.id+'\',\'reject\')">拒绝</button>']]);
+    const alerts=await api('/api/alerts');
+    $('alerts').innerHTML=table(alerts,[['type','类型'],['code','SKU'],['warehouse_name','仓库'],['available','可用'],['on_hand','在库']]);
+    $('msg').textContent='已连接';
+  }catch(e){ $('msg').innerHTML='<span class="err">'+e.message+'</span>'; }
+}
+async function decide(id,action){ await api('/api/proposals/'+id+'/'+action,'POST'); refresh(); }
+function saveKey(){ key=$('key').value.trim(); localStorage.setItem('obs_key',key); refresh(); }
+refresh();
+</script></body></html>

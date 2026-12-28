@@ -1,0 +1,12 @@
+[package]
+name = "stock-store-sqlite"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock SQLite store: single writer thread, WAL, migrations, backup."
+[dependencies]
+stock-app = { path = "../stock-app" }
+stock-domain = { path = "../stock-domain" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+[lints]
+workspace = true

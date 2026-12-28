@@ -1,0 +1,453 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! Grok v0.1 correctness minimum (13 items): the cases not already in
+//! core_test.rs. Ledger rebuild property, atomicity, idempotency
+//! conflict, concurrency, state machine, reservation lifecycle incl.
+//! partial ship, money/qty overflow, proposal expiry/hash/version,
+//! permission scopes, backup/restore.
+use serde_json::json;
+use stock_app::core::{Auth, Core, Store};
+use stock_domain::types::{Money, Qty};
+use stock_store_sqlite::SqliteStore;
+
+fn setup() -> (Core<SqliteStore>, Auth, String, String) {
+    let core = Core::new(SqliteStore::open(":memory:").unwrap());
+    let t = core.create_tenant("Brand A", "Admin A", None).unwrap();
+    let auth = core.authenticate(t["apiKey"].as_str().unwrap()).unwrap();
+    let wh = core.create_warehouse(&auth, "Main").unwrap();
+    let product = core.create_product(&auth, "Hinge", None).unwrap();
+    let sku = core
+        .create_sku(
+            &auth,
+            product["id"].as_str().unwrap(),
+            "HINGE-1",
+            &json!({"reorderPoint": 10}),
+        )
+        .unwrap();
+    core.adjust_stock(
+        &auth,
+        sku["id"].as_str().unwrap(),
+        wh["id"].as_str().unwrap(),
+        Qty::from_units(100.0),
+        "opening",
+    )
+    .unwrap();
+    (
+        core,
+        auth,
+        wh["id"].as_str().unwrap().into(),
+        sku["id"].as_str().unwrap().into(),
+    )
+}
+
+fn on_hand(core: &Core<SqliteStore>, auth: &Auth, wh: &str, sku: &str) -> f64 {
+    core.stock(auth, Some(sku), Some(wh)).unwrap()[0]["on_hand"]
+        .as_f64()
+        .unwrap()
+}
+fn reserved(core: &Core<SqliteStore>, auth: &Auth, wh: &str, sku: &str) -> f64 {
+    core.stock(auth, Some(sku), Some(wh)).unwrap()[0]["reserved"]
+        .as_f64()
+        .unwrap()
+}
+
+// (1) ledger rebuild property: deterministic pseudo-random adjustments,
+// projection always equals ledger sum.
+#[test]
+fn ledger_rebuild_property() {
+    let (core, auth, wh, sku) = setup();
+    let mut state: u64 = 0x2545F491;
+    let mut expected_milli: i64 = 100_000;
+    for _ in 0..200 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let delta = ((state >> 33) % 41) as i64 - 20; // -20..=20 units
+        core.adjust_stock(&auth, &sku, &wh, Qty(delta * 1000), "prop")
+            .unwrap();
+        expected_milli += delta * 1000;
+    }
+    let ledger_sum = core
+        .store
+        .read(|db| {
+            let s: i64 = db.query_row(
+                "SELECT COALESCE(SUM(qty_milli),0) FROM movements WHERE bucket='on_hand'",
+                [],
+                |r| r.get(0),
+            )?;
+            Ok(s)
+        })
+        .unwrap();
+    assert_eq!(ledger_sum, expected_milli);
+    assert_eq!(
+        on_hand(&core, &auth, &wh, &sku),
+        expected_milli as f64 / 1000.0
+    );
+}
+
+// (2) double reversal rejected.
+#[test]
+fn double_reversal_rejected() {
+    let (core, auth, wh, sku) = setup();
+    let adj = core
+        .adjust_stock(&auth, &sku, &wh, Qty::from_units(-5.0), "damage")
+        .unwrap();
+    let mid = adj["movementId"].as_str().unwrap();
+    core.reverse_movement(&auth, mid, "undo").unwrap();
+    assert!(core.reverse_movement(&auth, mid, "undo again").is_err());
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 100.0);
+}
+
+// (3) atomicity: confirming an order whose second line exceeds stock
+// rolls back the first line's reservation too.
+#[test]
+fn atomicity_rollback_on_failure() {
+    let (core, auth, wh, sku) = setup();
+    let product = core.create_product(&auth, "Screw", None).unwrap();
+    let sku2 = core
+        .create_sku(
+            &auth,
+            product["id"].as_str().unwrap(),
+            "SCREW-1",
+            &json!({}),
+        )
+        .unwrap();
+    core.adjust_stock(
+        &auth,
+        sku2["id"].as_str().unwrap(),
+        &wh,
+        Qty::from_units(3.0),
+        "opening",
+    )
+    .unwrap();
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type": "sales", "warehouseId": wh,
+        "lines": [{"skuCode": "HINGE-1", "qty": 10}, {"skuCode": "SCREW-1", "qty": 50}]}),
+        )
+        .unwrap();
+    assert!(core
+        .confirm_order(&auth, order["id"].as_str().unwrap())
+        .is_err());
+    assert_eq!(reserved(&core, &auth, &wh, &sku), 0.0);
+    assert_eq!(
+        core.get_order(&auth, order["id"].as_str().unwrap())
+            .unwrap()["status"],
+        "draft"
+    );
+}
+
+// (4) idempotency: same key, different content conflicts.
+#[test]
+fn idempotency_conflict() {
+    let (core, auth, wh, _sku) = setup();
+    core.create_order(
+        &auth,
+        &json!({"type": "sales", "warehouseId": wh,
+        "idempotencyKey": "dup-1", "lines": [{"skuCode": "HINGE-1", "qty": 1}]}),
+    )
+    .unwrap();
+    let conflict = core.create_order(
+        &auth,
+        &json!({"type": "purchase", "warehouseId": wh,
+        "idempotencyKey": "dup-1", "lines": [{"skuCode": "HINGE-1", "qty": 1}]}),
+    );
+    assert_eq!(conflict.unwrap_err().0, 409);
+    core.create_proposal(
+        &auth,
+        "adjust_stock",
+        &json!({"skuId": "x", "warehouseId": wh, "delta": 1, "reason": "r"}),
+        Some("dup-2"),
+    )
+    .unwrap();
+    let conflict = core.create_proposal(
+        &auth,
+        "adjust_stock",
+        &json!({"skuId": "x", "warehouseId": wh, "delta": 2, "reason": "r"}),
+        Some("dup-2"),
+    );
+    assert_eq!(conflict.unwrap_err().0, 409);
+}
+
+// (5) concurrency: parallel confirms never reserve more than available.
+#[test]
+fn concurrency_never_over_reserves() {
+    let (core, auth, wh, sku) = setup();
+    let mut order_ids = Vec::new();
+    for _ in 0..10 {
+        let o = core
+            .create_order(
+                &auth,
+                &json!({"type": "sales", "warehouseId": wh,
+            "lines": [{"skuCode": "HINGE-1", "qty": 20}]}),
+            )
+            .unwrap();
+        order_ids.push(o["id"].as_str().unwrap().to_string());
+    }
+    let handles: Vec<_> = order_ids
+        .into_iter()
+        .map(|oid| {
+            let core = core.clone();
+            let auth = auth.clone();
+            std::thread::spawn(move || core.confirm_order(&auth, &oid).is_ok())
+        })
+        .collect();
+    let ok_count = handles
+        .into_iter()
+        .map(|h| h.join().unwrap())
+        .filter(|b| *b)
+        .count();
+    assert_eq!(ok_count, 5); // 100 on hand / 20 each
+    assert_eq!(reserved(&core, &auth, &wh, &sku), 100.0);
+}
+
+// (6) state machine: illegal transitions rejected.
+#[test]
+fn state_machine_illegal_transitions() {
+    let (core, auth, wh, _sku) = setup();
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type": "sales", "warehouseId": wh,
+        "lines": [{"skuCode": "HINGE-1", "qty": 5}]}),
+        )
+        .unwrap();
+    let oid = order["id"].as_str().unwrap();
+    assert!(core.ship_order(&auth, oid, None).is_err(), "ship draft");
+    assert!(
+        core.receive_order(&auth, oid, None).is_err(),
+        "receive sales draft"
+    );
+    core.confirm_order(&auth, oid).unwrap();
+    assert!(core.confirm_order(&auth, oid).is_err(), "confirm twice");
+    assert!(
+        core.receive_order(&auth, oid, None).is_err(),
+        "receive sales"
+    );
+    core.ship_order(&auth, oid, None).unwrap();
+    assert!(core.ship_order(&auth, oid, None).is_err(), "ship twice");
+    assert!(
+        core.cancel_order(&auth, oid, "too late").is_err(),
+        "cancel shipped"
+    );
+    let cancelled = core
+        .create_order(
+            &auth,
+            &json!({"type": "sales", "warehouseId": wh,
+        "lines": [{"skuCode": "HINGE-1", "qty": 1}]}),
+        )
+        .unwrap();
+    let cid = cancelled["id"].as_str().unwrap();
+    core.cancel_order(&auth, cid, "no").unwrap();
+    assert!(core.confirm_order(&auth, cid).is_err(), "confirm cancelled");
+    assert!(
+        core.cancel_order(&auth, cid, "again").is_err(),
+        "cancel twice"
+    );
+}
+
+// (7) reservation lifecycle with partial ship conserves quantity.
+#[test]
+fn reservation_lifecycle_partial_ship() {
+    let (core, auth, wh, sku) = setup();
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type": "sales", "warehouseId": wh,
+        "lines": [{"skuCode": "HINGE-1", "qty": 40}]}),
+        )
+        .unwrap();
+    let oid = order["id"].as_str().unwrap();
+    core.confirm_order(&auth, oid).unwrap();
+    assert_eq!(reserved(&core, &auth, &wh, &sku), 40.0);
+    let line_id = order["lines"][0]["id"].as_str().unwrap().to_string();
+    core.ship_order(&auth, oid, Some(&json!({line_id.clone(): 15})))
+        .unwrap();
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 85.0);
+    assert_eq!(reserved(&core, &auth, &wh, &sku), 25.0);
+    core.ship_order(&auth, oid, Some(&json!({line_id: 25})))
+        .unwrap();
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 60.0);
+    assert_eq!(reserved(&core, &auth, &wh, &sku), 0.0);
+    assert_eq!(core.get_order(&auth, oid).unwrap()["status"], "shipped");
+}
+
+// (8) money/qty checked arithmetic: overflow errors, rounding fixed.
+#[test]
+fn money_qty_checked_arithmetic() {
+    assert_eq!(Money::from_dollars(1.01).0, 101);
+    assert_eq!(Money(100).checked_add(Money(250)), Some(Money(350)));
+    assert_eq!(Money(i64::MAX).checked_add(Money(1)), None);
+    assert_eq!(Money(i64::MIN).checked_sub(Money(1)), None);
+    assert_eq!(Qty(i64::MAX).checked_add(Qty(1)), None);
+    assert_eq!(Qty::from_units(1.5).0, 1500);
+    assert_eq!(
+        Money(1000).checked_mul_qty(Qty::from_units(2.5)),
+        Some(Money(2500))
+    );
+    assert_eq!(Money(i64::MAX).checked_mul_qty(Qty::from_units(2.0)), None);
+}
+
+// (10) proposal expiry / tampered content / stale data version rejected.
+#[test]
+fn proposal_expiry_hash_and_version() {
+    let (core, auth, wh, sku) = setup();
+    // stale version: stock moves after proposal
+    let p = core
+        .create_proposal(
+            &auth,
+            "adjust_stock",
+            &json!({"skuId": sku, "warehouseId": wh, "delta": -1, "reason": "ai"}),
+            None,
+        )
+        .unwrap();
+    core.adjust_stock(&auth, &sku, &wh, Qty::from_units(1.0), "meanwhile")
+        .unwrap();
+    assert_eq!(
+        core.decide_proposal(&auth, p["id"].as_str().unwrap(), true)
+            .unwrap_err()
+            .0,
+        409
+    );
+    // tampered payload (simulate direct DB edit bypassing API)
+    let p2 = core
+        .create_proposal(
+            &auth,
+            "adjust_stock",
+            &json!({"skuId": sku, "warehouseId": wh, "delta": -1, "reason": "ai"}),
+            None,
+        )
+        .unwrap();
+    core.store
+        .write(|db| {
+            db.execute(
+                "UPDATE proposals SET payload=? WHERE id=?",
+                rusqlite::params![
+                    json!({"skuId": sku, "warehouseId": wh, "delta": -99, "reason": "x"})
+                        .to_string(),
+                    p2["id"].as_str().unwrap()
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        core.decide_proposal(&auth, p2["id"].as_str().unwrap(), true)
+            .unwrap_err()
+            .0,
+        409
+    );
+    // expired
+    let p3 = core
+        .create_proposal(
+            &auth,
+            "adjust_stock",
+            &json!({"skuId": sku, "warehouseId": wh, "delta": -1, "reason": "ai"}),
+            None,
+        )
+        .unwrap();
+    core.store
+        .write(|db| {
+            db.execute(
+                "UPDATE proposals SET expires_at='2000-01-01T00:00:00Z' WHERE id=?",
+                rusqlite::params![p3["id"].as_str().unwrap()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        core.decide_proposal(&auth, p3["id"].as_str().unwrap(), true)
+            .unwrap_err()
+            .0,
+        409
+    );
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 101.0);
+}
+
+// (11) permission scopes: read/propose keys cannot book directly.
+#[test]
+fn permission_scopes_enforced() {
+    use stock_domain::types::Scope;
+    let (core, auth, wh, sku) = setup();
+    let ai_key = core
+        .create_api_key(&auth, "ai", &[Scope::Read, Scope::Propose])
+        .unwrap();
+    let ai = core
+        .authenticate(ai_key["apiKey"].as_str().unwrap())
+        .unwrap();
+    assert!(ai.can_propose());
+    assert!(!ai.can_confirm());
+    // server layer enforces scope on REST; core exposes the check used there
+    let p = core
+        .create_proposal(
+            &ai,
+            "adjust_stock",
+            &json!({"skuId": sku, "warehouseId": wh, "delta": -1, "reason": "ai"}),
+            None,
+        )
+        .unwrap();
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 100.0);
+    core.decide_proposal(&auth, p["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert_eq!(on_hand(&core, &auth, &wh, &sku), 99.0);
+    // revoked key stops working
+    let keys = core.list_api_keys(&auth).unwrap();
+    let ai_id = keys.iter().find(|k| k["name"] == "ai").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    core.revoke_api_key(&auth, &ai_id).unwrap();
+    assert!(core
+        .authenticate(ai_key["apiKey"].as_str().unwrap())
+        .is_err());
+}
+
+// (13) backup + restore integrity via VACUUM INTO.
+#[test]
+fn backup_restore_integrity() {
+    let dir = std::env::temp_dir().join(format!("obs-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("live.db");
+    let backup_path = dir.join("backup.db");
+    let _ = std::fs::remove_file(&db_path);
+    let _ = std::fs::remove_file(&backup_path);
+    let (tenant_key, wh_id, sku_id) = {
+        let core = Core::new(SqliteStore::open(db_path.to_str().unwrap()).unwrap());
+        let t = core.create_tenant("Brand A", "Admin A", None).unwrap();
+        let auth = core.authenticate(t["apiKey"].as_str().unwrap()).unwrap();
+        let wh = core.create_warehouse(&auth, "Main").unwrap();
+        let product = core.create_product(&auth, "Hinge", None).unwrap();
+        let sku = core
+            .create_sku(
+                &auth,
+                product["id"].as_str().unwrap(),
+                "HINGE-1",
+                &json!({}),
+            )
+            .unwrap();
+        core.adjust_stock(
+            &auth,
+            sku["id"].as_str().unwrap(),
+            wh["id"].as_str().unwrap(),
+            Qty::from_units(42.0),
+            "opening",
+        )
+        .unwrap();
+        core.store.backup_to(backup_path.to_str().unwrap()).unwrap();
+        (
+            t["apiKey"].as_str().unwrap().to_string(),
+            wh["id"].as_str().unwrap().to_string(),
+            sku["id"].as_str().unwrap().to_string(),
+        )
+    };
+    let restored = Core::new(SqliteStore::open(backup_path.to_str().unwrap()).unwrap());
+    let auth = restored.authenticate(&tenant_key).unwrap();
+    assert_eq!(on_hand(&restored, &auth, &wh_id, &sku_id), 42.0);
+    let integrity = restored
+        .store
+        .read(|db| {
+            let s: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+            Ok(s)
+        })
+        .unwrap();
+    assert_eq!(integrity, "ok");
+    let _ = std::fs::remove_dir_all(&dir);
+}
