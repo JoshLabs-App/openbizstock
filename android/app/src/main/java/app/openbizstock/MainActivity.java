@@ -84,6 +84,18 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        // Admin UI ships inside the binary; never serve a stale cached page
+        // after an app update. localStorage (the key) is kept.
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        web.clearCache(true);
+        // Brand colours are specified for light mode; stop WebView force-dark
+        // from crushing the purple top bar to black.
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            s.setForceDark(WebSettings.FORCE_DARK_OFF);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            s.setAlgorithmicDarkeningAllowed(false);
+        }
         web.setWebViewClient(new WebViewClient());
         setContentView(web);
         web.loadUrl("http://127.0.0.1:8787/");

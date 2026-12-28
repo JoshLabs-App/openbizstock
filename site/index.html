@@ -17,7 +17,7 @@
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory and order management software that connects to your Muse.","url":"https://openbizstock.com/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <style>
-:root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
+:root{--ink:#101828;--mut:#475467;--acc:#4e4bd6;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
 *{box-sizing:border-box}body{margin:0;font:16px/1.65 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
 .wrap{max-width:1020px;margin:0 auto;padding:0 20px}
 header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
@@ -50,6 +50,16 @@ form.setup input,form.setup select{width:100%;padding:11px;border:1px solid var(
 form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
 @media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
 
+</style>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1E1E5E">
+<style>
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Bold.woff2') format('woff2');font-weight:501 900;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+body{font-family:'CX Digits',-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif!important;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -102,12 +112,12 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 
 <section id="download"><h2>Download (one click)</h2>
 <div class="dl">
-<div class="card"><h3>🪟 Windows</h3><a class="cta" href="/download/windows">Download for Windows</a><p class="cap">About 3 MB · unzip and double-click to open. If Windows warns about an unknown publisher, that is because we have not bought an expensive signing certificate yet; downloading only from this site is safe. Rather not click? <a href="#setup">We can install it for you</a></p></div>
-<div class="card"><h3>🍎 Mac</h3><a class="cta" href="/download/mac">Download for Mac</a><p class="cap">About 3 MB · Apple Silicon Mac; unzip and follow the included start guide. If macOS blocks it once, the guide shows how to allow it. Only download from this site. <a href="#setup">We can install it for you</a></p></div>
-<div class="card"><h3>🤖 Android</h3><a class="cta" href="/download/android">Download for Android</a><p class="cap">About 5 MB · tap to install; your phone will ask permission because we are not in an app store yet — downloading only from this site is safe. Full software on your phone, data stays on it. <a href="#setup">We can install it for you</a></p></div>
-<div class="card"><h3>🐧 Server edition</h3><a class="cta" href="/download/linux">Download server edition</a><p class="cap">About 3 MB · for servers; your technical staff installs it, owners need not bother.</p></div>
+<div class="card"><h3>🪟 Windows</h3><a class="cta" href="/download/windows">Download for Windows</a><p class="cap">About 3 MB · download, unzip, double-click. <b>You will see a blue box: “Windows protected your PC.”</b> That is because we have not bought an expensive signing certificate yet — it is not a virus. Click “More info”, then “Run anyway”. Only do this for downloads from this site; never for files from elsewhere. Rather not click? <a href="#setup">We can install it for you / assisted setup</a></p></div>
+<div class="card"><h3>🍎 Mac</h3><a class="cta" href="/download/mac">Download for Mac</a><p class="cap">About 3 MB · Apple Silicon Macs only (M1/M2/M3/M4 — Apple menu → “About This Mac” says Apple chip). Unzip and follow the included start guide; if macOS says it cannot verify the developer, right-click the app, choose “Open”, then “Open” again — no Apple certificate yet, not a virus; only download from this site. <b>Older Intel Macs cannot run this package</b>: use the Windows/Android version, open the console in your phone browser (see iPhone below), or <a href="#setup">let us install it / assisted setup</a>.</p></div>
+<div class="card"><h3>🤖 Android</h3><a class="cta" href="/download/android">Download for Android</a><p class="cap">About 5 MB · tap the downloaded file to install. Your phone will ask about installing unknown apps: allow it, go back, tap Install; if Play Protect appears, tap “More details” → “Install anyway”. That is because we are not in an app store yet and use a trial signature — not a virus. <b>Only do this for downloads from this site; never install copies from elsewhere.</b> Full software on your phone, data stays on it. <a href="#setup">We can install it for you / assisted setup</a></p></div>
+<div class="card"><h3>🐧 Server edition</h3><a class="cta" href="/download/linux">Download server edition</a><p class="cap">About 3 MB · server edition, installed from the command line by technical staff. <b>Not comfortable with commands? Skip this one</b> — download the Windows / Mac / Android version above and just open it, or <a href="#setup">choose assisted setup</a> and we install it for you.</p></div>
 </div>
-<p class="cap">No iPhone app yet: run it on a computer or Android, open it in your phone browser to check stock and confirm AI suggestions.</p>
+<div class="card"><h3>📱 Using an iPhone</h3><p class="cap">No iPhone app yet, but you do not have to wait: install the software on your shop computer or an Android phone, connect your iPhone to the same WiFi, and open the console link the software shows you in Safari (replace “localhost” in the link with that computer’s local network address — not sure of the address? <a href="#setup">Assisted setup sets this up for you</a>). You can check stock and confirm AI suggestions. To use it like an app: in Safari tap Share → “Add to Home Screen” → “Add”; an icon appears on your home screen and opens straight into the console.</p></div>
 </section>
 <section id="setup"><h2>Two ways to start</h2>
 <div class="choice">

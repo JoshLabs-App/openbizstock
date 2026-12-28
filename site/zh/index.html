@@ -13,7 +13,7 @@
 <meta property="og:url" content="https://openbizstock.com/zh/">
 <meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
 <style>
-:root{--ink:#101828;--mut:#475467;--acc:#6c4bd4;--soft:#f6f4fc;--line:#e4e0f2}
+:root{--ink:#101828;--mut:#475467;--acc:#4e4bd6;--soft:#f6f4fc;--line:#e4e0f2}
 *{box-sizing:border-box}body{margin:0;font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;color:var(--ink)}
 .wrap{max-width:1020px;margin:0 auto;padding:0 20px}
 header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
@@ -47,6 +47,16 @@ form.setup input,form.setup select,form.setup textarea{width:100%;padding:11px;b
 form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
 @media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
 
+</style>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1E1E5E">
+<style>
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Bold.woff2') format('woff2');font-weight:501 900;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+body{font-family:'CX Digits',-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif!important;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -98,12 +108,12 @@ form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;bo
 
 <section id="download"><h2>下载（点按钮直接下载）</h2>
 <div class="dl">
-<div class="card"><h3>🪟 Windows 版</h3><a class="cta" href="/download/windows">下载 Windows 版</a><p class="cap">约 3 MB · 解压后双击打开。电脑若提示“未知发布者”，是因为我们还没买昂贵的签名证书；只从本官网下载就是安全的。不敢点？<a href="#setup">找人帮装</a></p></div>
-<div class="card"><h3>🍎 Mac 版</h3><a class="cta" href="/download/mac">下载 Mac 版</a><p class="cap">约 3 MB · 苹果芯片 Mac，解压后按包内“开始使用”打开。系统若拦一下，按说明允许即可；只从本官网下载。不会弄？<a href="#setup">找人帮装</a></p></div>
-<div class="card"><h3>🤖 安卓版</h3><a class="cta" href="/download/android">下载安卓版</a><p class="cap">约 5 MB · 下载后点开安装，手机会问是否允许安装——这是因为还没上应用商店，只从本官网下载就是安全的。打开就是完整软件，数据在手机里。不会装？<a href="#setup">找人帮装</a></p></div>
-<div class="card"><h3>🐧 服务器版</h3><a class="cta" href="/download/linux">下载服务器版</a><p class="cap">约 3 MB · 给服务器用的版本，请技术人员安装，老板不用管。</p></div>
+<div class="card"><h3>🪟 Windows 版</h3><a class="cta" href="/download/windows">下载 Windows 版</a><p class="cap">约 3 MB · 下载后解压，双击打开。<b>会看到一个蓝色框“Windows 已保护你的电脑”</b>，这是因为我们还没买昂贵的签名证书，不是中毒。点框里的“更多信息”，再点“仍要运行”，就打开了。只从本官网下载就是安全的；别处下载的不要点。不敢点？<a href="#setup">找人帮装 / 专门配置</a></p></div>
+<div class="card"><h3>🍎 Mac 版</h3><a class="cta" href="/download/mac">下载 Mac 版</a><p class="cap">约 3 MB · 只支持苹果芯片 Mac（M1/M2/M3/M4：点左上角苹果标志→“关于本机”，写 Apple 芯片就是）。解压后按包内“开始使用”打开；系统若弹出“无法验证开发者”，右键点软件选“打开”，再点一次“打开”即可——还没买苹果签名证书，不是病毒，只从本官网下载。<b>老款 Intel 芯片 Mac 装不了这个包</b>：可用 Windows/安卓版，或手机浏览器打开管理台（见下 iPhone 办法），或<a href="#setup">找我们帮装 / 专门配置</a>。</p></div>
+<div class="card"><h3>🤖 安卓版</h3><a class="cta" href="/download/android">下载安卓版</a><p class="cap">约 5 MB · 下载后点开安装，手机会问“是否允许安装未知应用”：点“允许 / 设置里打开允许”，回来再点安装；若出现 Play 保护提示，点“更多详情”→“仍要安装”。这是因为还没上应用商店、用的试用签名，不是病毒——<b>只从本官网下载才这样点，别处下载的不要装</b>。打开就是完整软件，数据在手机里。不会装？<a href="#setup">找人帮装 / 专门配置</a></p></div>
+<div class="card"><h3>🐧 服务器版</h3><a class="cta" href="/download/linux">下载服务器版</a><p class="cap">约 3 MB · 给服务器用的版本，需要用命令行安装，请技术人员装。<b>不懂命令行不用这个</b>：下上面的 Windows / Mac / 安卓版，打开就能用；或<a href="#setup">专门配置</a>，我们帮你装好。</p></div>
 </div>
-<p class="cap">iPhone 暂时没有 App：软件装在电脑或安卓上，手机浏览器打开管理台就能看库存、点确认。</p>
+<div class="card"><h3>📱 iPhone 怎么办</h3><p class="cap">iPhone 暂时没有 App，但不用等：先把软件装在店里的电脑或安卓手机上，iPhone 连同一个 WiFi，用 Safari 打开软件给你的管理台链接（把链接里的 localhost 换成那台电脑的局域网地址；不知道地址，<a href="#setup">专门配置时我们帮你弄好</a>），就能看库存、点确认 AI 建议。想像 App 一样用：在 Safari 点底部“分享”按钮 → “添加到主屏幕” → “添加”，桌面就多一个图标，点开即用。</p></div>
 </section>
 
 <section id="setup"><h2>两种开通方式，你选</h2>
