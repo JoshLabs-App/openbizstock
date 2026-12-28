@@ -37,9 +37,20 @@ fn open_core() -> Core<SqliteStore> {
 #[allow(clippy::unwrap_used)] // demo seed: fail fast on fictional data
 fn seed() {
     let core = open_core();
+    if let Some(info) = seed_into(&core) {
+        println!("{}", serde_json::to_string_pretty(&info).unwrap());
+        eprintln!(
+            "Demo seeded. Start: OBS_DB={} openbizstock serve",
+            db_path()
+        );
+    }
+}
+
+#[allow(clippy::unwrap_used)] // demo seed: fail fast on fictional data
+fn seed_into(core: &Core<SqliteStore>) -> Option<serde_json::Value> {
     if core.tenant_count().unwrap_or(0) > 0 {
         eprintln!("database already has a tenant; seed skipped");
-        return;
+        return None;
     }
     let t = must(
         core.create_tenant("Demo Cabinet Brand", "Demo Admin", None),
@@ -130,20 +141,36 @@ fn seed() {
         }),
     )
     .unwrap();
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&json!({
-            "tenantId": t["tenantId"], "apiKey": t["apiKey"],
-            "warehouseId": wh["id"], "dealerId": dealer["id"],
-            "priceListId": list["id"], "demoOrderId": order["id"],
-            "demoOrderStatus": order["status"],
-        }))
-        .unwrap()
-    );
-    eprintln!(
-        "Demo seeded. Start: OBS_DB={} openbizstock serve",
-        db_path()
-    );
+    // One pending AI proposal so the trial shows propose -> human confirm.
+    let ai_key = core
+        .create_api_key(
+            &auth,
+            "ai-assistant",
+            &[
+                stock_domain::types::Scope::Read,
+                stock_domain::types::Scope::Propose,
+            ],
+        )
+        .unwrap();
+    let box_sku = core.sku_by_code(&auth, "BOX-BASE-30").unwrap();
+    let proposal = core
+        .create_proposal(
+            &auth,
+            "adjust_stock",
+            &json!({
+                "skuId": box_sku["id"], "warehouseId": wh["id"],
+                "delta": -5, "reason": "demo: damaged in warehouse, AI proposes write-off",
+            }),
+            Some("demo-proposal-001"),
+        )
+        .unwrap();
+    Some(json!({
+        "tenantId": t["tenantId"], "apiKey": t["apiKey"],
+        "aiApiKey": ai_key["apiKey"],
+        "warehouseId": wh["id"], "dealerId": dealer["id"],
+        "priceListId": list["id"], "demoOrderId": order["id"],
+        "demoOrderStatus": order["status"], "demoProposalId": proposal["id"],
+    }))
 }
 
 #[tokio::main]
@@ -151,6 +178,32 @@ async fn main() {
     let cmd = std::env::args().nth(1).unwrap_or_else(|| "serve".into());
     match cmd.as_str() {
         "seed" => seed(),
+        "demo" => {
+            // One-command trial: fresh demo database, seed, print the
+            // ready-to-open admin link and MCP config, then serve.
+            let demo_db =
+                std::env::var("OBS_DEMO_DB").unwrap_or_else(|_| "./openbizstock-demo.db".into());
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{demo_db}{suffix}"));
+            }
+            let core = Core::new(must(SqliteStore::open(&demo_db), "open demo database"));
+            let info = seed_into(&core);
+            let port: u16 = std::env::var("PORT")
+                .ok()
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(8787);
+            println!("OpenBizStock 演示已启动（虚构演示数据，重置：重新运行 demo）");
+            if let Some(info) = &info {
+                let key = info["apiKey"].as_str().unwrap_or_default();
+                let ai_key = info["aiApiKey"].as_str().unwrap_or_default();
+                println!("管理台（直接打开，已带钥匙）: http://localhost:{port}/#key={key}");
+                println!("AI/MCP 钥匙（只读+提议）: {ai_key}");
+                println!(
+                    "Muse MCP 配置片段:\n{{\"mcpServers\":{{\"openbizstock\":{{\"command\":\"openbizstock\",\"args\":[\"mcp\"],\"env\":{{\"OBS_API_KEY\":\"{ai_key}\",\"OBS_DB\":\"{demo_db}\"}}}}}}}}"
+                );
+            }
+            must(server::serve(core, port).await, "http server");
+        }
         "mcp" => {
             let core = open_core();
             let key = must(
@@ -168,7 +221,7 @@ async fn main() {
             must(server::serve(open_core(), port).await, "http server");
         }
         other => {
-            eprintln!("unknown command: {other}\nusage: openbizstock [serve|mcp|seed]");
+            eprintln!("unknown command: {other}\nusage: openbizstock [serve|mcp|seed|demo]");
             std::process::exit(2);
         }
     }
