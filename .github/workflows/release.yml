@@ -13,7 +13,6 @@ jobs:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    continue-on-error: ${{ matrix.optional || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,10 +23,6 @@ jobs:
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             archive: tar.gz
-          - os: macos-13
-            target: aarch64-apple-darwin
-            archive: tar.gz
-            optional: true
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             archive: zip
@@ -73,6 +68,38 @@ jobs:
           path: |
             dist/*.sha256
             dist/*.zip
+          if-no-files-found: ignore
+
+  build-macos:
+    name: Build aarch64-apple-darwin (optional)
+    runs-on: macos-13
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-apple-darwin
+      - name: Build
+        run: cargo build --release -p stock-server --target aarch64-apple-darwin
+      - name: Package
+        shell: bash
+        run: |
+          name="openbizstock-${GITHUB_REF_NAME}-aarch64-apple-darwin"
+          mkdir -p "dist/$name"
+          cp "target/aarch64-apple-darwin/release/openbizstock" "dist/$name/"
+          cp README.md README.zh-CN.md LICENSE "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+          cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aarch64-apple-darwin
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: ignore
 
   docker:
