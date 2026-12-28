@@ -28,10 +28,6 @@ jobs:
             target: x86_64-pc-windows-msvc
             archive: zip
             friendly: OpenBizStock-Windows
-          - os: macos-14
-            target: aarch64-apple-darwin
-            archive: tar.gz
-            friendly: OpenBizStock-Mac
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -71,38 +67,6 @@ jobs:
             dist/*.zip
             dist/*.sha256
           if-no-files-found: error
-
-  build-macos:
-    name: Build aarch64-apple-darwin (optional)
-    runs-on: macos-13
-    timeout-minutes: 30
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: aarch64-apple-darwin
-      - name: Build
-        run: cargo build --release -p stock-server --target aarch64-apple-darwin
-      - name: Package
-        shell: bash
-        run: |
-          name="openbizstock-${GITHUB_REF_NAME}-aarch64-apple-darwin"
-          mkdir -p "dist/$name"
-          cp "target/aarch64-apple-darwin/release/openbizstock" "dist/$name/"
-          cp README.md README.zh-CN.md LICENSE "dist/$name/"
-          tar -czf "dist/$name.tar.gz" -C dist "$name"
-          cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aarch64-apple-darwin
-          path: |
-            dist/*.tar.gz
-            dist/*.sha256
-          if-no-files-found: ignore
 
   docker:
     name: Docker image (GHCR)
@@ -144,7 +108,7 @@ jobs:
         run: |
           cd artifacts
           cat *.sha256 > SHA256SUMS.txt
-          cd .. && sha256sum android/dist/OpenBizStock-Android.apk | sed 's|android/dist/||' >> artifacts/SHA256SUMS.txt
+          cd .. && sha256sum dist-assets/OpenBizStock-Android.apk dist-assets/OpenBizStock-Mac.zip | sed 's|dist-assets/||' >> artifacts/SHA256SUMS.txt
           ls -la
       - uses: softprops/action-gh-release@v2
         with:
@@ -175,4 +139,5 @@ jobs:
             artifacts/*.tar.gz
             artifacts/*.zip
             artifacts/SHA256SUMS.txt
-            android/dist/OpenBizStock-Android.apk
+            dist-assets/OpenBizStock-Android.apk
+            dist-assets/OpenBizStock-Mac.zip
