@@ -321,6 +321,8 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
             lp.gravity = Gravity.TOP;
+            // 让开状态栏与软件顶栏，横幅不压字
+            lp.topMargin = (int) (64 * getResources().getDisplayMetrics().density);
             root.addView(banner, lp);
         }
         bannerText.setText(text);
