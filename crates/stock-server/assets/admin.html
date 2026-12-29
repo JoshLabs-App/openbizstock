@@ -245,6 +245,10 @@
    <p class="muted">AI 学到的偏好、常用客户与价格习惯，保存在您自己的客户档案中，随导出与同步一同迁移；云端 AI 仅作无状态理解，不留存对话与记忆。以下内容可查看、修改或删除。</p>
    <div id="memory-list" class="muted">打开中…</div>
    <div class="btnrow"><button class="ghost" onclick="addMemory()">手动添加一条</button></div></div>
+  <div class="card" id="profile-card"><h3>配置档案</h3>
+   <div id="profile-body" class="muted">打开中…</div>
+   <div class="btnrow"><button class="ghost" onclick="editProfile()">修改配置</button></div>
+   <p class="muted">国家/地区、币种、税、价格方式按您的实际情况配置，列表外一样能配。修改后历史单据保留原价格快照。</p></div>
   <div class="card" id="books-card"><h3>与账本联动 · OpenBizBooks</h3>
    <div id="books-status" class="muted">打开中…</div>
    <div class="btnrow"><button class="ghost" id="books-btn" onclick="toggleBooks()">连接账本</button></div>
@@ -255,7 +259,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.18 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.19 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -308,17 +312,32 @@ function row(t1,t2,right,onclick){
 async function refresh(){
   if(!key){ go('onboard'); obChoice(); return; }
   try{
-    const [stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories]=await Promise.all([
+    const [stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile]=await Promise.all([
       api('/api/stock'),api('/api/orders'),api('/api/proposals?status=pending'),
       api('/api/alerts'),api('/api/movements'),api('/api/skus'),
       api('/api/partners'),api('/api/receivables'),api('/api/reminders'),api('/api/books/status'),
-      api('/api/ai/briefing'),api('/api/ai/memories')]);
-    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories};
+      api('/api/ai/briefing'),api('/api/ai/memories'),api('/api/config-profile').catch(()=>({}))]);
+    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile};
     $('conn').textContent='';
     renderAll();
   }catch(e){ $('conn').textContent='连接异常'; $('hero-sub').innerHTML='<span class="err">'+e.message+'</span>'; }
 }
+function renderProfile(){
+  const pf=DATA.profile||{}; const el=$('profile-body'); if(!el) return;
+  if(!pf.region){ el.textContent='尚未配置。点「修改配置」，AI 提问后按您的回答配置。'; return; }
+  el.innerHTML='国家/地区：'+pf.region+' · 币种：'+(pf.currencyName||'')+(pf.currency?'（'+pf.currency+'）':'')+
+   '<br>税：'+(pf.taxName||'待核实')+(pf.taxRate!==null&&pf.taxRate!==undefined?' '+pf.taxRate+'%':'（税率待确认）')+
+   (pf.packSource==='draft-unverified'?' · 草案待核实':'')+
+   '<br>类型：'+(pf.bizType||'—')+' · 行业：'+(pf.industry||'—')+' · 仓库：'+(pf.warehouseCount||1)+' 个'+
+   '<br>价格：'+(pf.pricing||'—')+' · 先解决：'+(pf.goal||'—');
+}
+function editProfile(){
+  obEdit=true; obAck=''; obHint='';
+  for(const k of Object.keys(obAns)) delete obAns[k];
+  go('onboard'); obRender();
+}
 function renderAll(){
+  renderProfile();
   const s=DATA.stock;
   const sum=k=>s.reduce((a,r)=>a+Number(r[k]||0),0);
   $('hero-num').innerHTML=fmt(sum('committable'))+'<small> 件</small>';
@@ -416,8 +435,11 @@ $('wall').innerHTML=SIBS.map(s=>'<div class="sib"><div class="ic"><img alt="'+s[
  (s[0]==='OpenBizStock'?'<div class="cur">正在用</div>'
   :'<button class="ghost" onclick="window.open(\''+s[3]+'\')">打开</button>')+'</div>').join('');
 
-// ---- AI 开通：提问 -> 配置提议 -> 确认 -> 生效（无模型密钥时选项驱动同一流程）
+// ---- AI 开通：提问 -> 配置提议 -> 确认 -> 生效
+// 选项与打字同一通道：每一步都可点选，也可直接打字回答（口语、数字、国家地区），
+// 本机确定性理解，不依赖云端；理解不了就追问澄清，绝不答非所问。
 const OB_Q=[
+ ['region','您的生意在哪个国家/地区？',['加拿大','美国','中国','新加坡']],
  ['bizType','您的经营类型？',['品牌商','经销商','批发','零售','工厂']],
  ['industry','所属行业？',['橱柜','建材','门窗','家具','其他']],
  ['warehouses','仓库数量？',['1 个','2 个','3 个以上']],
@@ -425,54 +447,232 @@ const OB_Q=[
  ['pricing','定价方式？',['统一价','经销商倍率']],
  ['goal','优先解决的问题？',['查货准','少录单','备货不积压','经销商订货']],
 ];
-let obStep=0; const obAns={};
+// 国家规则包：可扩展数据。固定选项只是快捷建议，真相源是配置档案；
+// 列表外国家一样能配，AI 生成草案标注待核实，用户确认生效。
+const OB_PACKS={
+ '中国':{currency:'CNY',currencyName:'人民币',taxName:'增值税',taxRate:null,language:'中文'},
+ '新加坡':{currency:'SGD',currencyName:'新币',taxName:'消费税 GST',taxRate:9,language:'中文'},
+ '加拿大':{currency:'CAD',currencyName:'加元',taxName:'GST/HST',taxRate:null,language:'中文'},
+ '美国':{currency:'USD',currencyName:'美元',taxName:'销售税',taxRate:null,language:'中文'},
+ '中国香港':{currency:'HKD',currencyName:'港币',taxName:'无销售税',taxRate:0,language:'中文'},
+ '中国台湾':{currency:'TWD',currencyName:'新台币',taxName:'营业税',taxRate:5,language:'中文'},
+ '英国':{currency:'GBP',currencyName:'英镑',taxName:'增值税 VAT',taxRate:20,language:'中文'},
+ '澳大利亚':{currency:'AUD',currencyName:'澳元',taxName:'消费税 GST',taxRate:10,language:'中文'},
+ '新西兰':{currency:'NZD',currencyName:'新西兰元',taxName:'消费税 GST',taxRate:15,language:'中文'},
+ '日本':{currency:'JPY',currencyName:'日元',taxName:'消费税',taxRate:10,language:'中文'},
+ '韩国':{currency:'KRW',currencyName:'韩元',taxName:'增值税',taxRate:10,language:'中文'},
+ '马来西亚':{currency:'MYR',currencyName:'林吉特',taxName:'销售与服务税 SST',taxRate:null,language:'中文'},
+ '印度':{currency:'INR',currencyName:'卢比',taxName:'消费税 GST',taxRate:null,language:'中文'},
+ '越南':{currency:'VND',currencyName:'越南盾',taxName:'增值税',taxRate:null,language:'中文'},
+ '泰国':{currency:'THB',currencyName:'泰铢',taxName:'增值税',taxRate:7,language:'中文'},
+ '德国':{currency:'EUR',currencyName:'欧元',taxName:'增值税',taxRate:19,language:'中文'},
+ '法国':{currency:'EUR',currencyName:'欧元',taxName:'增值税',taxRate:20,language:'中文'},
+ '印度尼西亚':{currency:'IDR',currencyName:'印尼盾',taxName:'增值税',taxRate:null,language:'中文'},
+ '菲律宾':{currency:'PHP',currencyName:'比索',taxName:'增值税',taxRate:12,language:'中文'},
+ '阿联酋':{currency:'AED',currencyName:'迪拉姆',taxName:'增值税',taxRate:5,language:'中文'},
+};
+const OB_REGION_CUR={'加拿大':'CAD','美国':'USD','中国':'CNY','新加坡':'SGD','英国':'GBP','澳大利亚':'AUD','马来西亚':'MYR','日本':'JPY','韩国':'KRW','中国香港':'HKD','中国台湾':'TWD','印度':'INR','越南':'VND','泰国':'THB','德国':'EUR','法国':'EUR','新西兰':'NZD','印度尼西亚':'IDR','菲律宾':'PHP','阿联酋':'AED'};
+const OB_REGION_ALIAS={'canada':'加拿大','usa':'美国','america':'美国','united states':'美国','china':'中国','singapore':'新加坡','澳洲':'澳大利亚','australia':'澳大利亚','香港':'中国香港','台湾':'中国台湾','hong kong':'中国香港','taiwan':'中国台湾','malaysia':'马来西亚','japan':'日本','korea':'韩国','uk':'英国','england':'英国','印尼':'印度尼西亚','迪拜':'阿联酋'};
+let obStep=0; const obAns={}; let obAck=''; let obHint='';
+// [ob-parse-start] 纯函数：自由输入理解，返回 {value} 或 {clarify}
+function obClean(t){return String(t||'').trim().replace(/[。！!？?，,、；;：:]+$/,'')
+  .replace(/^(我|我们|咱|这边|公司)?(的)?(生意|业务|店|公司)?(在|是|位于|做的是|属于)?/,'').trim();}
+function obParse(key,raw){
+  const t=obClean(raw); const low=t.toLowerCase();
+  if(!t) return {clarify:'请直接打字回答，或点选上面的选项。'};
+  if(key!=='tax'&&/不知道|不清楚|随便|都行|无所谓|你定|你决定/.test(t))
+    return {clarify:'没关系，请选一个最接近的，或直接打字告诉我您的实际情况，我按您说的配置。'};
+  const hit=(pairs)=>{ // pairs: [[规范值,[关键词...]],...] 按出现位置取最早；多个不同值返回 ambiguous
+    const found=[];
+    for(const [v,ws] of pairs){ let best=-1;
+      for(const w of ws){ const i=low.indexOf(w.toLowerCase()); if(i>=0&&(best<0||i<best)) best=i; }
+      if(best>=0) found.push([best,v]); }
+    found.sort((a,b)=>a[0]-b[0]);
+    return found; };
+  if(key==='region'){
+    if(OB_REGION_ALIAS[low]) return {value:OB_REGION_ALIAS[low]};
+    for(const name of Object.keys(OB_REGION_CUR)) if(t.includes(name)) return {value:name};
+    for(const [a,name] of Object.entries(OB_REGION_ALIAS)) if(low.includes(a)) return {value:name};
+    if(t.length>=2&&t.length<=12&&!/^\d+$/.test(t)) return {value:t}; // 任何国家/地区照单全收，按此配置
+    return {clarify:'请告诉我国家或地区名称，例如：新加坡。也可以点选上面的选项。'};
+  }
+  if(key==='bizType'){
+    const f=hit([['品牌商',['品牌商','自有品牌','自己的品牌','品牌方']],
+      ['经销商',['经销商','经销','代理商','代理','分销']],
+      ['批发',['批发']],
+      ['零售',['零售','开店','门店','实体店','卖给消费者','直接卖给客户']],
+      ['工厂',['工厂','生产','制造','加工厂']]]);
+    if(!f.length) return {clarify:'我还没对上经营类型。您是品牌商、经销商、批发、零售，还是工厂？直接打字或点选都可以。'};
+    const vals=[...new Set(f.map(x=>x[1]))];
+    if(vals.length>1) return {clarify:'听起来您既是'+vals.join('、又是')+'。开通先按主要的一种配置，请告诉我主要的是哪一种？'};
+    return {value:vals[0]};
+  }
+  if(key==='industry'){
+    const f=hit([['橱柜',['橱柜','厨房柜','柜体']],['建材',['建材','建筑材料']],
+      ['门窗',['门窗','窗户','防盗门']],['家具',['家具','沙发','桌椅']]]);
+    if(f.length) return {value:f[0][1]};
+    const ind=t.replace(/^(做|卖|经营|行业是?)/,'').replace(/的$/,'').trim();
+    if(ind.length>=2&&ind.length<=12) return {value:ind}; // 五金、灯具等照单全收，先用通用版
+    return {clarify:'请告诉我所属行业，例如：橱柜、五金、灯具。直接打字或点选都可以。'};
+  }
+  if(key==='warehouses'){
+    if(/没有仓库|没仓库|家里|店里放|一个地方/.test(t)) return {value:'1 个',count:1};
+    const cn={'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+    let n=null; const m=t.match(/\d+/); if(m) n=parseInt(m[0],10);
+    if(n===null){ const c=t.match(/[一二两三四五六七八九十]/); if(c) n=cn[c[0]]; }
+    if(n===null||n<1||n>50) return {clarify:'请告诉我仓库数量，例如：2 个。直接打字或点选都可以。'};
+    return {value:n+' 个',count:n};
+  }
+  if(key==='goods'){
+    const f=hit([['用演示数据先体验',['演示','先体验','先看看','试用','示例']],
+      ['导入 Excel 表格',['excel','表格','csv','导入']],
+      ['从别的系统导入',['别的系统','其他系统','旧系统','换系统']],
+      ['手动建几个',['手动','自己建','还没有','没数据','没有数据','从零','新建']]]);
+    if(f.length) return {value:f[0][1]};
+    return {clarify:'商品数据从哪里来？可以用演示数据先体验、导入 Excel 表格，或手动建几个。直接打字或点选都可以。'};
+  }
+  if(key==='pricing'){
+    const f=hit([['经销商倍率',['倍率','折扣','经销商价','批发价','不同客户','按客户','客户价']],
+      ['统一价',['统一价','统一','一个价','零售价','标价','都一样']]]);
+    if(!f.length) return {clarify:'定价是所有客户一个统一价，还是经销商按倍率（折扣）价？直接打字或点选都可以。'};
+    const vals=[...new Set(f.map(x=>x[1]))];
+    if(vals.length>1) return {clarify:'听起来两种定价都有。开通先按主要的一种配置：统一价，还是经销商倍率价？'};
+    return {value:vals[0]};
+  }
+  if(key==='currency'){
+    const cur={'人民币':'CNY','美元':'USD','加元':'CAD','新币':'SGD','新加坡元':'SGD','港币':'HKD','台币':'TWD','新台币':'TWD','日元':'JPY','韩元':'KRW','欧元':'EUR','英镑':'GBP','澳元':'AUD','林吉特':'MYR','卢比':'INR','越南盾':'VND','泰铢':'THB','比索':'PHP','迪拉姆':'AED'};
+    for(const [n,c] of Object.entries(cur)) if(t.includes(n)) return {value:c+'（'+n+'）',code:c,name:n};
+    const m=t.match(/^[A-Za-z]{3}$/); if(m) return {value:m[0].toUpperCase(),code:m[0].toUpperCase(),name:m[0].toUpperCase()};
+    if(t.length>=2&&t.length<=10) return {value:t,code:null,name:t};
+    return {clarify:'请告诉我用什么币种结算，例如：人民币、美元。直接打字即可。'};
+  }
+  if(key==='tax'){
+    if(/不清楚|不知道|待核实|以后再说|先跳过/.test(t))
+      return {value:'待核实（先按草案配置，确认后再补）',taxName:null,taxRate:null};
+    const rate=(t.match(/(\d+(?:\.\d+)?)\s*%/)||[])[1];
+    const name=(t.match(/增值税|消费税|营业税|销售税|GST|HST|SST|VAT/i)||[])[0];
+    if(name||rate) return {value:(name||'税')+(rate?' '+rate+'%':'（税率待核实）'),
+      taxName:name||null,taxRate:rate?Number(rate):null};
+    if(/免税|没税|无税/.test(t)) return {value:'无销售税',taxName:'无销售税',taxRate:0};
+    return {clarify:'请告诉我税种和税率，例如：增值税 13%。不清楚也可以直接说「不清楚」，先标注待核实，不会卡住开通。'};
+  }
+  if(key==='goal'){
+    if(/经销商.*(下单|订货)/.test(t)) return {value:'经销商订货'};
+    const f=hit([['查货准',['查货','库存准','找不到货','查库存','货对不上','盘点']],
+      ['少录单',['录单','下单快','少打字','录入','开单']],
+      ['备货不积压',['备货','积压','补货','断货','缺货','囤货']],
+      ['经销商订货',['经销商订货','经销商下单','dealer']]]);
+    if(f.length) return {value:f[0][1]};
+    if(t.length>=3) return {value:t}; // 自由表述照单记录，配置方案里如实呈现
+    return {clarify:'最想先解决什么？例如：查货准、少录单、备货不积压、经销商订货。直接打字或点选都可以。'};
+  }
+  return {value:t};
+}
+// [ob-parse-end]
+// 开通 = 对话补齐缺失字段：问下一缺失项，列表外国家自动多问币种与税
+function obQueue(){
+  const q=[]; if(!obAns.region) q.push('region');
+  if(obAns.region&&!OB_PACKS[obAns.region]){ if(!obAns.currency)q.push('currency'); if(!obAns.tax)q.push('tax'); }
+  for(const k of ['bizType','industry','warehouses','goods','pricing','goal']) if(!obAns[k]) q.push(k);
+  return q;
+}
+const OB_EXTRA_Q={currency:['用什么币种结算？',[]],tax:['当地税种和税率？（不清楚可直接说「不清楚」）',[]]};
+function obQuestion(k){ const f=OB_Q.find(x=>x[0]===k); return f||[k,OB_EXTRA_Q[k][0],OB_EXTRA_Q[k][1]]; }
+function obProfile(){
+  const pack=OB_PACKS[obAns.region];
+  return {region:obAns.region,
+    currency:pack?pack.currency:(obAns.currencyCode||null),
+    currencyName:pack?pack.currencyName:(obAns.currencyName||obAns.currency||null),
+    taxName:pack?pack.taxName:(obAns.taxName||null),
+    taxRate:pack?pack.taxRate:(obAns.taxRate===undefined?null:obAns.taxRate),
+    taxVerified:!!pack&&pack.taxRate!==null,
+    packSource:pack?'builtin':'draft-unverified',
+    language:pack?pack.language:'中文',
+    bizType:obAns.bizType,industry:obAns.industry,
+    warehouseCount:obAns.warehouseCount||1,goodsSource:obAns.goods,
+    pricing:obAns.pricing,goal:obAns.goal};
+}
+let obEdit=false;
 function obChoice(){
   $('ob-body').innerHTML='<p><b>两种开通方式，请选择：</b></p>'+
-   '<div class="btnrow"><button onclick="obStep=0;obRender()">自己配置，马上能用 · 免费</button></div>'+
+   '<div class="btnrow"><button onclick="obStep=0;obAck=\'\';obHint=\'\';obRender()">自己配置，马上能用 · 免费</button></div>'+
    '<div class="btnrow"><button class="ghost" onclick="obAssisted()">为您专门配置 · US$199</button></div>'+
    '<p class="muted">自己配置永远免费：回答几个问题，AI 立即配好。专门配置 US$199 一次性：真人跟进、按行业配好、协助完成第一笔订单，配不好全额退，199 可抵扣以后付费版。先提交情况，我们 1 个工作日内联系确认后再付款。开源代码可查、数据在你自己机器、随时导出、AI 给建议，你确认后才算数。</p>';
 }
 function obAssisted(){
   $('ob-body').innerHTML='<p><b>专门配置 US$199</b>（先提交，真人 1 个工作日内联系确认后再付款；配不好全额退，可抵扣以后付费版）</p>'+
-   ['bizType|您的经营类型？（品牌商/经销商/批发/零售/工厂）','industry|所属行业？','warehouses|仓库数量？','goods|商品数据来源？（表格/别的系统/还没有）','pricing|定价方式？','goal|优先解决的问题？','contact|联系方式？（邮箱或电话）']
+   ['region|生意在哪个国家/地区？','bizType|您的经营类型？（品牌商/经销商/批发/零售/工厂）','industry|所属行业？','warehouses|仓库数量？','goods|商品数据来源？（表格/别的系统/还没有）','pricing|定价方式？','goal|优先解决的问题？','contact|联系方式？（邮箱或电话）']
    .map(s=>{const[k,l]=s.split('|');return '<label class="muted">'+l+'<input id="as-'+k+'"></label>'}).join('')+
    '<p><label><input type="checkbox" id="as-consent" style="width:auto"> 我同意你们用上面信息联系我配置系统，只用于配置，不卖不共享，可要求删除。</label></p>'+
    '<div class="btnrow"><button onclick="obSubmit()">提交申请</button><button class="ghost" onclick="obChoice()">返回</button></div><div id="as-msg" class="muted"></div>';
 }
 async function obSubmit(){
   const d={source:'app-onboarding',consent:$('as-consent').checked};
-  for(const k of ['bizType','industry','warehouses','goods','pricing','goal','contact']) d[k]=$('as-'+k).value.trim();
+  for(const k of ['region','bizType','industry','warehouses','goods','pricing','goal','contact']) d[k]=$('as-'+k).value.trim();
   if(!d.consent||!d.contact||!d.goal){$('as-msg').innerHTML='<span class="err">请填联系方式、最想解决的问题，并勾选同意。</span>';return;}
   $('as-msg').textContent='提交中…';
   try{
     const r=await fetch('https://openbizstock.com/api/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
     if(!r.ok) throw new Error(r.status);
-    $('ob-body').innerHTML='<p><b>收到了。</b>真人会在 1 个工作日内联系你确认，确认后付款，或现在支付：<a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04" target="_blank">支付 US$199 配置费</a>。等待期间也可以先自己配置体验：</p><div class="btnrow"><button onclick="obStep=0;obRender()">自己配置，马上能用 · 免费</button></div>';
+    $('ob-body').innerHTML='<p><b>收到了。</b>真人会在 1 个工作日内联系你确认，确认后付款，或现在支付：<a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04" target="_blank">支付 US$199 配置费</a>。等待期间也可以先自己配置体验：</p><div class="btnrow"><button onclick="obStep=0;obAck=\'\';obHint=\'\';obRender()">自己配置，马上能用 · 免费</button></div>';
   }catch(e){$('as-msg').innerHTML='<span class="err">提交失败（需要联网），请到 openbizstock.com 提交，或先自己配置。</span>';}
 }
 function obRender(){
-  if(obStep<OB_Q.length){
-    const [k,q,opts]=OB_Q[obStep];
-    $('ob-body').innerHTML='<p><b>'+q+'</b> <span class="muted">('+(obStep+1)+'/'+OB_Q.length+')</span></p>'+
-      opts.map(o=>'<div class="btnrow"><button class="ghost" onclick="obPick(\''+k+'\',\''+o+'\')">'+o+'</button></div>').join('');
+  const queue=obQueue();
+  if(queue.length){
+    const k=queue[0]; const [,q,opts]=obQuestion(k);
+    const total=7+((obAns.region&&!OB_PACKS[obAns.region])?2:0);
+    const done=total-queue.length;
+    $('ob-body').innerHTML=(obAck?'<p class="muted">✓ '+obAck+'</p>':'')+
+      '<p><b>'+q+'</b> <span class="muted">('+(done+1)+'/'+total+')</span></p>'+
+      opts.map(o=>'<div class="btnrow"><button class="ghost" onclick="obPick(\''+k+'\',\''+o+'\')">'+o+'</button></div>').join('')+
+      '<div class="ai-in" style="margin-top:12px"><input id="ob-free" placeholder="也可以直接打字回答，例如：新加坡" '+
+      'onkeydown="if(event.key===\'Enter\')obFree()">'+
+      '<button onclick="obFree()">发送</button></div>'+
+      (obHint?'<p class="err">'+obHint+'</p>':'<p class="muted">选项只是快捷建议。直接打字回答也可以，列表外一样按您说的配置。</p>');
+    const inp=$('ob-free'); if(inp&&obHint) inp.focus();
   }else{
-    $('ob-body').innerHTML='<p><b>AI 配置方案</b>（经您确认后生效）</p><ul>'+
-      '<li>类型：'+obAns.bizType+' · 行业：'+obAns.industry+(obAns.industry==='橱柜'?'（用橱柜专用版）':'（先用通用版，需要时联系我们做专用版）')+'</li>'+
-      '<li>仓库：'+obAns.warehouses+'</li><li>商品：'+obAns.goods+'</li>'+
-      '<li>价格：'+obAns.pricing+'</li><li>先解决：'+obAns.goal+'</li>'+
-      '<li>帮你连接 Muse：它只能看库存、给建议，不能替你做决定</li></ul>'+
+    const pf=obProfile();
+    const taxTxt=pf.taxName?(pf.taxName+(pf.taxRate!==null&&pf.taxRate!==undefined?' '+pf.taxRate+'%':'（税率待确认）')):'待核实';
+    $('ob-body').innerHTML='<p><b>AI 配置方案</b>（经您确认后写入配置档案）</p><ul>'+
+      '<li>国家/地区：'+pf.region+' · 币种：'+(pf.currencyName||'')+(pf.currency?'（'+pf.currency+'）':'')+
+      ' · 税：'+taxTxt+(pf.packSource==='draft-unverified'?' · <b>草案待核实</b>（当地规则包尚未收录，按您确认的内容配置）':'')+'</li>'+
+      '<li>类型：'+pf.bizType+' · 行业：'+pf.industry+(pf.industry==='橱柜'?'（用橱柜专用版）':'（先用通用版，需要时联系我们做专用版）')+'</li>'+
+      '<li>仓库：'+pf.warehouseCount+' 个</li><li>商品：'+obAns.goods+'</li>'+
+      '<li>价格：'+pf.pricing+'</li><li>先解决：'+pf.goal+'</li>'+
+      '<li>配置以后随时可改；历史单据保留原价格快照，不受影响。</li>'+
+      (obEdit?'':'<li>帮你连接 Muse：它只能看库存、给建议，不能替你做决定</li>')+'</ul>'+
       '<div class="btnrow"><button onclick="obApply()">确认，AI 替我配好</button>'+
-      '<button class="ghost" onclick="obStep=0;obRender()">重新回答</button></div>'+
+      '<button class="ghost" onclick="obRestart()">重新回答</button></div>'+
       '<div id="ob-msg" class="muted"></div>';
   }
 }
-function obPick(k,v){ obAns[k]=v; obStep++; obRender(); }
+function obRestart(){ for(const k of Object.keys(obAns)) delete obAns[k]; obAck=''; obHint=''; obRender(); }
+function obPick(k,v){ obAns[k]=v; if(k==='warehouses') obAns.warehouseCount=parseInt(v,10)||3;
+  obAck='已按「'+v+'」记录。'; obHint=''; obRender(); }
+function obFree(){
+  const inp=$('ob-free'); const raw=inp?inp.value:'';
+  const k=obQueue()[0]; if(!k) return;
+  const r=obParse(k,raw);
+  if(r.clarify){ obHint=r.clarify; obRender();
+    const i2=$('ob-free'); if(i2){ i2.value=raw; i2.focus(); } return; }
+  obAns[k]=r.value;
+  if(k==='warehouses') obAns.warehouseCount=r.count||1;
+  if(k==='currency'){ obAns.currencyCode=r.code; obAns.currencyName=r.name; }
+  if(k==='tax'){ obAns.taxName=r.taxName; obAns.taxRate=r.taxRate; }
+  obAck='您说「'+raw.trim()+'」，已按「'+r.value+'」配置。'; obHint=''; obRender();
+}
 async function obApply(){
   const msg=$('ob-msg'); msg.textContent='AI 配置中…';
+  const pf=obProfile();
   try{
+    if(obEdit){ await api('/api/config-profile','POST',pf); obEdit=false;
+      $('ob-body').innerHTML='<p><b>配置档案已更新。</b>历史单据保留原价格快照，不受影响。</p>'+
+        '<div class="btnrow"><button class="ghost" onclick="go(\'more\')">返回更多</button></div>';
+      refresh(); return; }
     const t=await api('/api/tenants','POST',{name:obAns.industry+obAns.bizType,adminName:'老板'});
     key=t.apiKey; $('key').value=key; localStorage.setItem('obs_key',key);
-    const nWh=obAns.warehouses.startsWith('1')?1:obAns.warehouses.startsWith('2')?2:3;
+    const nWh=Math.min(Math.max(obAns.warehouseCount||1,1),50);
     let wh=null;
     for(let i=1;i<=nWh;i++){ const w=await api('/api/warehouses','POST',{name:'仓库'+i}); if(!wh)wh=w; }
     if(obAns.goods.startsWith('用演示')){
@@ -483,7 +683,7 @@ async function obApply(){
         {productName:'Drawer Slide 21in',category:'hardware',skuCode:'SLIDE-21',reorderPoint:50}];
       await api('/api/cabinet/sync-catalog','POST',{items:catalog});
       await api('/api/cabinet/sync-dealers','POST',{dealers:[{name:'演示经销商',externalRef:'demo-dealer-1'}]});
-      const list=await api('/api/price-lists','POST',{name:'价格表 2026',currency:'USD'});
+      const list=await api('/api/price-lists','POST',{name:'价格表 2026',currency:pf.currency||'USD'});
       const skus=await api('/api/skus');
       const prices={'BOX-BASE-30':[180,60],'DOOR-SHAKER-WHITE':[65,120],'HINGE-SC-110':[4.5,800],'SLIDE-21':[12,200]};
       for(const s of skus){ const p=prices[s.code]; if(!p)continue;
@@ -491,6 +691,8 @@ async function obApply(){
         await api('/api/stock/adjust','POST',{skuId:s.id,warehouseId:wh.id,delta:p[1],reason:'演示期初库存（虚构）'});
       }
     }
+    await api('/api/config-profile','POST',pf);
+    try{ await api('/api/ai/memories','POST',{kind:'preference',subject:'国家/地区',content:pf.region+'，币种 '+(pf.currency||pf.currencyName||''),source:'ai'}); }catch(e){}
     const ai=await api('/api/api-keys','POST',{name:'ai-assistant',scopes:['read','propose']});
     window._connectText='请帮我连接我的 OpenBizStock 库存。连接信息如下，你直接用它连上，连好后告诉我现在库存里有什么：\n'+
       JSON.stringify({mcpServers:{openbizstock:{command:'openbizstock',args:['mcp'],env:{OBS_API_KEY:ai.apiKey,OBS_DB:'./openbizstock.db'}}}});
@@ -676,6 +878,10 @@ function meSay(text){ const d=document.createElement('div'); d.className='msg me
   const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; }
 async function handleAI(text,box){
   _aiBox=box||'home-msgs';
+  // 开通问答进行中：打字回答就是当前问题的答案，按此配置推进，不当普通聊天
+  if(!key&&document.getElementById('page-onboard').classList.contains('on')&&obQueue().length&&$('ob-free')){
+    closeAI(); const i=$('ob-free'); i.value=text; obFree(); return;
+  }
   meSay(text);
   const wait=aiSay('正在理解…');
   // Deterministic archive-memory commands never depend on cloud parsing
@@ -840,7 +1046,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.18'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.19'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

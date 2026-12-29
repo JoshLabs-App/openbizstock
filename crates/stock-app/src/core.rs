@@ -2476,6 +2476,51 @@ impl<S: Store> Core<S> {
         })
     }
 
+    // ---- Config profile: the structured truth source for per-customer
+    // configuration (region/currency/tax/language/pricing/...). Fixed UI
+    // options are only shortcuts; any country can be configured, unknown
+    // rule packs are stored as user-confirmed drafts marked unverified.
+    // Historical documents keep their own price snapshots and are never
+    // rewritten when the profile changes.
+    pub fn config_profile(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            let raw = self.setting_inner(db, auth, "config_profile")?;
+            Ok(raw
+                .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+                .unwrap_or_else(|| json!({})))
+        })
+    }
+    pub fn set_config_profile(&self, auth: &Auth, profile: &Value) -> R<Value> {
+        if !profile.is_object() {
+            return err(400, "config profile must be an object");
+        }
+        let mut merged = self.config_profile(auth)?;
+        if let (Some(dst), Some(src)) = (merged.as_object_mut(), profile.as_object()) {
+            for (k, v) in src {
+                dst.insert(k.clone(), v.clone());
+            }
+        }
+        merged["updatedAt"] = json!(now());
+        let text = merged.to_string();
+        self.store.write(|db| {
+            db.execute(
+                "INSERT INTO tenant_settings VALUES (?,?,?) \
+                 ON CONFLICT(tenant_id,key) DO UPDATE SET value=excluded.value",
+                params![auth.tenant_id, "config_profile", text],
+            )?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "config_profile.update",
+                "tenant",
+                &auth.tenant_id,
+                Some(&merged),
+            );
+            Ok(merged.clone())
+        })
+    }
+
     // ---- AI memory: stored in the customer's own tenant archive ----
     pub fn ai_memories(&self, auth: &Auth) -> R<Vec<Value>> {
         self.store.read(|db| self.ai_memories_inner(db, auth))
@@ -2662,6 +2707,8 @@ impl<S: Store> Core<S> {
             "movements": dump("movements")?, "proposals": dump("proposals")?,
             "payments": dump("payments")?, "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
             "aiMemories": dump("ai_memories")?,
+            "configProfile": self.setting_inner(db, auth, "config_profile")?
+                .and_then(|r| serde_json::from_str::<Value>(&r).ok()).unwrap_or_else(|| json!({})),
         }))
     }
 }

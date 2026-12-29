@@ -537,3 +537,41 @@ fn payments_receivables_reminders_books() {
         .iter()
         .any(|r| r["code"] == json!("NEW-1") && r["on_hand"] == json!(30.0)));
 }
+
+// Config profile: any country configurable, unknown pack stored as
+// user-confirmed unverified draft, edits never rewrite history, export carries it.
+#[test]
+fn config_profile_any_country_and_snapshot() {
+    let (core, auth, wh, sku) = setup();
+    assert_eq!(core.config_profile(&auth).unwrap(), json!({}));
+    // list-external country with unverified draft rules
+    let saved = core
+        .set_config_profile(
+            &auth,
+            &json!({"region":"越南","currency":"VND","taxName":"增值税","taxRate":null,
+                    "taxVerified":false,"packSource":"draft-unverified","language":"中文"}),
+        )
+        .unwrap();
+    assert_eq!(saved["region"], json!("越南"));
+    assert_eq!(core.config_profile(&auth).unwrap()["currency"], json!("VND"));
+    // historical order snapshot survives a later profile change
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type":"sales","warehouseId":wh,
+                    "lines":[{"skuId":sku,"qty":2,"unitPrice":50}]}),
+        )
+        .unwrap();
+    core.set_config_profile(&auth, &json!({"region":"新加坡","currency":"SGD","taxRate":9}))
+        .unwrap();
+    let orders = core.list_orders(&auth, None, None).unwrap();
+    let o = orders.iter().find(|o| o["id"] == order["id"]).unwrap();
+    assert_eq!(o["total"], json!(100.0));
+    // merge keeps other fields; export carries profile
+    assert_eq!(core.config_profile(&auth).unwrap()["language"], json!("中文"));
+    assert_eq!(
+        core.export_all(&auth).unwrap()["configProfile"]["region"],
+        json!("新加坡")
+    );
+    assert!(core.set_config_profile(&auth, &json!("nope")).is_err());
+}

@@ -131,6 +131,7 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/receivables", get(get_receivables))
         .route("/api/reminders", get(get_reminders))
         .route("/api/books/status", get(books_status).post(set_books_link))
+        .route("/api/config-profile", get(get_config_profile).post(set_config_profile))
         .route("/api/audit", get(list_audit))
         .route("/api/ai/briefing", get(ai_briefing))
         .route(
@@ -873,6 +874,18 @@ async fn get_reminders(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Val
 }
 async fn books_status(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
     ok(st.core.books_status(&auth(&st, &h)?)?)
+}
+async fn get_config_profile(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.config_profile(&auth(&st, &h)?)?)
+}
+async fn set_config_profile(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.set_config_profile(&a, &b)?)
 }
 async fn set_books_link(
     State(st): State<AppState>,
