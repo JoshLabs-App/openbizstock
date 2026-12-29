@@ -46,7 +46,7 @@
  .row .t1{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .row .t2{color:var(--gray);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .row .t2 .code{font-family:var(--num)}
- .tsep{margin:0 -.16em}
+ .tsep{margin:0 -.30em}
  .blk{flex:none;min-width:72px;text-align:center;border-radius:8px;padding:0;overflow:hidden;color:#fff}
  .blk .n{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:800;font-size:20px;line-height:1.1;
   background:var(--tint);color:var(--deep);padding:6px 10px 3px}
@@ -146,17 +146,17 @@
  <section class="page" id="page-today">
   <div class="card" id="upd-card" style="display:none;border:2px solid var(--brand)"><h3 id="upd-title">有新版本</h3><div class="muted" id="upd-note"></div><div class="btnrow"><button onclick="downloadUpdate()">下载新版</button><button class="ghost" onclick="document.getElementById('upd-card').style.display='none'">以后再说</button></div></div>
   <div class="ai-card"><h3>AI 自动化 · 替您管货</h3>
-   <div class="muted">AI 自动处理，您确认即可。直接说要办的事：查库存、新建货品和客户、下单、登记收款；缺货、待发货、待收款，AI 会主动提醒。</div>
-   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户老王；收老王 500 元" onkeydown="if(event.key==='Enter')quickAI()">
+   <div class="muted">AI 自动处理，您确认即可。请说明需办理事项：查库存、新建货品和客户、下单、登记收款；缺货、待发货、待收款，AI 会主动提醒。</div>
+   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户；登记收款 500 元" onkeydown="if(event.key==='Enter')quickAI()">
    <button onclick="quickAI()">发送</button></div>
    <div class="chips">
-    <button onclick="askAI('谁还欠我钱')">谁还欠我钱</button>
-    <button onclick="askAI('哪些货低库存预警')">哪些货低库存预警</button>
+    <button onclick="askAI('欠款查询')">欠款查询</button>
+    <button onclick="askAI('低库存预警')">低库存预警</button>
     <button onclick="openAI('新建货品')">新建货品</button>
     <button onclick="openAI('新建客户')">新建客户</button>
     <button onclick="openAI('登记收款')">登记收款</button>
    </div></div>
-  <div class="card" id="rem-card"><h3>AI 提醒 · 今天要办</h3><div id="reminders" class="muted">打开中…</div></div>
+  <div class="card" id="rem-card"><h3>AI 提醒 · 今日待办</h3><div id="reminders" class="muted">打开中…</div></div>
   <div class="hero"><div class="lab">可承诺库存</div>
    <div class="big" id="hero-num">–<small> 件</small></div>
    <div class="sub" id="hero-sub">打开中…</div></div>
@@ -310,7 +310,7 @@ function renderAll(){
   const s=DATA.stock;
   const sum=k=>s.reduce((a,r)=>a+Number(r[k]||0),0);
   $('hero-num').innerHTML=fmt(sum('committable'))+'<small> 件</small>';
-  $('hero-sub').textContent='在库 '+fmt(sum('on_hand'))+' · 订单预留 '+fmt(sum('reserved'))+' · 在途 '+fmt(sum('in_transit'));
+  $('hero-sub').innerHTML='在库 '+fmt(sum('on_hand'))+' · 订单预留 '+fmt(sum('reserved'))+' · 在途 '+fmt(sum('in_transit'));
   const openOrders=DATA.orders.filter(o=>['draft','confirmed'].includes(o.status)).length;
   $('today-rows').innerHTML=
     row('商品','共 '+s.length+' 种商品',blk(s.length,'种','tint'),"go('items')")+
@@ -589,7 +589,7 @@ function renderReminders(){
     '<div class="btnrow"><button class="sm" onclick="reminderGo(\''+r.kind+'\')">'+
     (r.kind==='ship'?'去发货':r.kind==='collect'?'去收款':'去看库存')+'</button></div></div>').join('')
     +(rest>0?'<p class="muted">还有 '+rest+' 件，在订单和商品页查看。</p>':'')
-    :'<span class="muted">今天没有要催办的事：没有待发货、待收款和断货提醒。</span>';
+    :'<span class="muted">今日暂无待办：无待发货、待收款及缺货提醒。</span>';
 }
 function reminderGo(kind){ go(kind==='collect'||kind==='ship'?'orders':'items'); }
 function renderBooks(){
@@ -604,7 +604,7 @@ function renderBooks(){
 function openAI(prefill){
   $('ai-sheet').classList.add('on');
   if(!$('ai-msgs').children.length)
-    aiSay('您好，我是内置 AI 助手。直接说要办的事，例如：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 谁还欠我钱\n我先起草，经您确认后生效。也可以连接 Muse 问库存。');
+    aiSay('您好，我是内置 AI 助手。直接说要办的事，例如：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n我先起草，经您确认后生效。也可以连接 Muse 问库存。');
   if(prefill){ $('ai-input').value=prefill; }
   setTimeout(()=>$('ai-input').focus(),50);
 }
@@ -739,7 +739,7 @@ async function runIntent(it,text){
         '登记收款 '+money(amount)+'：'+(o.partner_name||'客户')+'，欠款 '+money(o.due)+'，收后欠款 '+money(Math.max(0,o.due-amount)));
       break; }
     default:
-      aiSay('我还没听懂。可以这样说：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 谁还欠我钱\n也可以用各页的表单手动办理。');
+      aiSay('我还没听懂。可以这样说：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n也可以用各页的表单手动办理。');
   }
 }
 
