@@ -244,7 +244,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.16 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.17 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -748,7 +748,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.16'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.17'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

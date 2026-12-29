@@ -128,7 +128,8 @@ public class MainActivity extends Activity {
             s.setAlgorithmicDarkeningAllowed(false);
         }
         web.setWebViewClient(new WebViewClient());
-        root.addView(web, 0);
+        root.removeAllViews();
+        root.addView(web);
         web.loadUrl("http://127.0.0.1:8787/");
     }
 
