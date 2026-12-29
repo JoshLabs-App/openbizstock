@@ -12,7 +12,7 @@ def page_contract():
     s=(ROOT/"crates/stock-server/assets/admin.html").read_text()
     bans=["还能答应","没走完","卖得慢","现在能卖","已打开","等你确认","API Key","令牌","租户"]
     bad=[b for b in bans if b in s]
-    need=["AI 自动化","问 AI","同系列 AI 自动化软件","可承诺库存",".blk .u{font-size:11px;background:var(--brand)","version.json"]
+    need=["AI 自动化","问 AI","同系列 AI 自动化软件","可承诺库存","AI 助理","AI 档案记忆","客户档案",".blk .u{font-size:11px;background:var(--brand)","version.json"]
     miss=[n for n in need if n not in s]
     ver=re.findall(r"0\.1\.\d+",s)
     ok=not bad and not miss and len(set(ver))==1

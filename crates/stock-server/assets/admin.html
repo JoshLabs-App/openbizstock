@@ -131,6 +131,12 @@
  .sheet .ft button{flex:none}
  .money{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:800}
  .hide{display:none}
+ .home-msgs{margin-top:12px;max-height:320px;overflow-y:auto}
+ .home-msgs .msg{box-shadow:none;color:var(--ink)}
+ .home-msgs .msg.me{background:#fff;color:var(--deep)}
+ .memrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+ .memrow:last-child{border-bottom:0}
+ .memrow .tx{flex:1;min-width:0}
 </style></head><body>
 <header><b>OpenBizStock</b><span>OPEN 进销存</span><button class="ai-btn" onclick="openAI()">问 AI</button><span class="dot" id="conn"></span></header>
 <main>
@@ -145,16 +151,17 @@
  <!-- 今天 / 总览 -->
  <section class="page" id="page-today">
   <div class="card" id="upd-card" style="display:none;border:2px solid var(--brand)"><h3 id="upd-title">有新版本</h3><div class="muted" id="upd-note"></div><div class="btnrow"><button onclick="downloadUpdate()">下载新版</button><button class="ghost" onclick="document.getElementById('upd-card').style.display='none'">以后再说</button></div></div>
-  <div class="ai-card"><h3>AI 自动化 · 替您管货</h3>
-   <div class="muted">AI 自动处理，您确认即可。请说明需办理事项：查库存、新建货品和客户、下单、登记收款；缺货、待发货、待收款，AI 会主动提醒。</div>
-   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户；登记收款 500 元" onkeydown="if(event.key==='Enter')quickAI()">
+  <div class="ai-card"><h3>AI 助理 · 替您管货</h3>
+   <div class="muted">AI 自动处理，您确认即可。缺货、待发货、待收款，AI 会主动汇报；直接说明需办理事项即可。</div>
+   <div class="home-msgs" id="home-msgs"></div>
+   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户老王；登记收款 500 元" onkeydown="if(event.key==='Enter')quickAI()">
    <button onclick="quickAI()">发送</button></div>
    <div class="chips">
+    <button onclick="askAI('今日汇报')">今日汇报</button>
     <button onclick="askAI('欠款查询')">欠款查询</button>
     <button onclick="askAI('低库存预警')">低库存预警</button>
+    <button onclick="askAI('你记住了什么')">AI 记住了什么</button>
     <button onclick="openAI('新建货品')">新建货品</button>
-    <button onclick="openAI('新建客户')">新建客户</button>
-    <button onclick="openAI('登记收款')">登记收款</button>
    </div></div>
   <div class="card" id="rem-card"><h3>AI 提醒 · 今日待办</h3><div id="reminders" class="muted">打开中…</div></div>
   <div class="hero"><div class="lab">可承诺库存</div>
@@ -234,6 +241,10 @@
    <input id="pt-email" placeholder="邮箱（可不填）" style="flex:1"></div>
    <button style="width:100%" onclick="createPartner()">保存</button><div id="pt-msg" class="muted"></div></div>
   <div class="rows" id="partner-rows"></div>
+  <div class="card" id="memory-card"><h3>AI 档案记忆</h3>
+   <p class="muted">AI 学到的偏好、常用客户与价格习惯，保存在您自己的客户档案中，随导出与同步一同迁移；云端 AI 仅作无状态理解，不留存对话与记忆。以下内容可查看、修改或删除。</p>
+   <div id="memory-list" class="muted">打开中…</div>
+   <div class="btnrow"><button class="ghost" onclick="addMemory()">手动添加一条</button></div></div>
   <div class="card" id="books-card"><h3>与账本联动 · OpenBizBooks</h3>
    <div id="books-status" class="muted">打开中…</div>
    <div class="btnrow"><button class="ghost" id="books-btn" onclick="toggleBooks()">连接账本</button></div>
@@ -244,7 +255,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.17 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.18 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -268,7 +279,7 @@
 const $=id=>document.getElementById(id);
 let key=new URLSearchParams(location.hash.slice(1)).get('key')||localStorage.getItem('obs_key')||'';
 $('key').value=key;
-let DATA={stock:[],orders:[],props:[],alerts:[],moves:[],skus:[],partners:[],receivables:[],reminders:[],books:{}};
+let DATA={stock:[],orders:[],props:[],alerts:[],moves:[],skus:[],partners:[],receivables:[],reminders:[],books:{},briefing:{},memories:[]};
 async function api(path,method='GET',body){
   const r=await fetch(path,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
@@ -297,11 +308,12 @@ function row(t1,t2,right,onclick){
 async function refresh(){
   if(!key){ go('onboard'); obChoice(); return; }
   try{
-    const [stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books]=await Promise.all([
+    const [stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories]=await Promise.all([
       api('/api/stock'),api('/api/orders'),api('/api/proposals?status=pending'),
       api('/api/alerts'),api('/api/movements'),api('/api/skus'),
-      api('/api/partners'),api('/api/receivables'),api('/api/reminders'),api('/api/books/status')]);
-    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books};
+      api('/api/partners'),api('/api/receivables'),api('/api/reminders'),api('/api/books/status'),
+      api('/api/ai/briefing'),api('/api/ai/memories')]);
+    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories};
     $('conn').textContent='';
     renderAll();
   }catch(e){ $('conn').textContent='连接异常'; $('hero-sub').innerHTML='<span class="err">'+e.message+'</span>'; }
@@ -325,7 +337,7 @@ function renderAll(){
     row(nm(r.type)+' · '+(r.code||''),'在库 '+fmt(r.on_hand)+' · 可售 '+fmt(r.available),
       blk(r.available,'可售',r.type==='out_of_stock'?'red':r.type==='low_stock'?'orange':'gray'),"go('items')")).join('')
     :'<div class="empty">暂无库存预警</div>';
-  renderItems(); renderOrders(); renderMoves(); renderPartners(); renderDue(); renderReminders(); renderBooks();
+  renderItems(); renderOrders(); renderMoves(); renderPartners(); renderDue(); renderReminders(); renderBooks(); renderBriefing(); renderMemories();
 }
 function renderItems(){
   const q=($('q').value||'').toLowerCase();
@@ -592,6 +604,45 @@ function renderReminders(){
     :'<span class="muted">今日暂无待办：无待发货、待收款及缺货提醒。</span>';
 }
 function reminderGo(kind){ go(kind==='collect'||kind==='ship'?'orders':'items'); }
+function renderBriefing(){
+  const b=DATA.briefing||{}; if(!b.greeting) return;
+  let el=$('brief-bubble');
+  if(!el){ el=document.createElement('div'); el.className='msg'; el.id='brief-bubble';
+    $('home-msgs').prepend(el); }
+  el.textContent=b.greeting+(b.lastContext?'\n'+b.lastContext+'。可继续办理，或直接说明新事项。':'');
+}
+const MEMKIND={preference:'偏好',frequent_partner:'常用客户/供应商',frequent_item:'常用货品',
+ price_habit:'价格习惯',reminder_pref:'提醒偏好',context:'上次事项',note:'备注'};
+function renderMemories(){
+  const ms=(DATA.memories||[]).filter(m=>m.kind!=='context');
+  $('memory-list').innerHTML=ms.length?ms.map(m=>
+    '<div class="memrow"><div class="tx"><b>'+(MEMKIND[m.kind]||'记忆')+' · '+m.subject+'</b>'+
+    '<div class="muted">'+m.content+'</div></div>'+
+    '<button class="sm ghost" onclick="editMemory(\''+m.id+'\')">修改</button>'+
+    '<button class="sm ghost" onclick="deleteMemory(\''+m.id+'\')">删除</button></div>').join('')
+    :'暂无档案记忆。对 AI 说明“记住：低库存提前提醒”，或正常办理业务，AI 会逐步沉淀偏好与常用客户。';
+}
+async function saveMemory(kind,subject,content,source){
+  await api('/api/ai/memories','POST',{kind,subject,content,source:source||'user'});
+}
+async function addMemory(){
+  const c=prompt('请填写需 AI 记住的事项，例如：老王常用倍率价，低库存提前提醒');
+  if(!c||!c.trim()) return;
+  try{ await saveMemory('note',c.trim().slice(0,20),c.trim()); refresh(); }
+  catch(e){ alert('保存未成功：'+e.message); }
+}
+async function editMemory(id){
+  const m=(DATA.memories||[]).find(x=>x.id===id); if(!m) return;
+  const c=prompt('修改这条记忆',m.content);
+  if(c===null||!c.trim()) return;
+  try{ await saveMemory(m.kind,m.subject,c.trim()); refresh(); }
+  catch(e){ alert('保存未成功：'+e.message); }
+}
+async function deleteMemory(id){
+  if(!confirm('删除这条档案记忆？删除后 AI 不再依据此项办理。')) return;
+  try{ await api('/api/ai/memories/'+id,'DELETE'); refresh(); }
+  catch(e){ alert('删除未成功：'+e.message); }
+}
 function renderBooks(){
   const b=DATA.books||{};
   $('books-status').innerHTML=b.connected
@@ -609,20 +660,22 @@ function openAI(prefill){
   setTimeout(()=>$('ai-input').focus(),50);
 }
 function closeAI(){ $('ai-sheet').classList.remove('on'); }
-function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quick').value=''; openAI(); handleAI(t); }
-function askAI(t){ openAI(); handleAI(t); }
-function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; handleAI(t); }
+function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quick').value=''; handleAI(t,'home-msgs'); }
+function askAI(t){ handleAI(t,'home-msgs'); }
+function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; handleAI(t,'ai-msgs'); }
+let _aiBox='home-msgs';
 function aiSay(text,buttons){
   const d=document.createElement('div'); d.className='msg'; d.textContent=text;
   if(buttons){ const r=document.createElement('div'); r.className='btnrow';
     buttons.forEach(b=>{ const btn=document.createElement('button');
       btn.textContent=b[0]; if(b[2])btn.className='ghost'; btn.onclick=b[1]; r.appendChild(btn); });
     d.appendChild(r); }
-  $('ai-msgs').appendChild(d); $('ai-msgs').scrollTop=1e9; return d;
+  const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; return d;
 }
 function meSay(text){ const d=document.createElement('div'); d.className='msg me'; d.textContent=text;
-  $('ai-msgs').appendChild(d); $('ai-msgs').scrollTop=1e9; }
-async function handleAI(text){
+  const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; }
+async function handleAI(text,box){
+  _aiBox=box||'home-msgs';
   meSay(text);
   const wait=aiSay('正在理解…');
   let intent=null;
@@ -638,7 +691,8 @@ async function cloudParse(text){
       headers:{'Content-Type':'application/json'},signal:ctl.signal,
       body:JSON.stringify({text,
         items:DATA.skus.map(s=>({code:s.code,name:s.product_name})),
-        partners:DATA.partners.map(p=>({name:p.name,roles:p.roles}))})});
+        partners:DATA.partners.map(p=>({name:p.name,roles:p.roles})),
+        memories:(DATA.memories||[]).filter(m=>m.kind!=='context').map(m=>m.subject+'：'+m.content)})});
     if(!r.ok) return null;
     const d=await r.json(); return d.intent||null;
   }finally{ clearTimeout(to); }
@@ -656,6 +710,13 @@ function findSku(ref){
 }
 function localParse(t){
   const num=(t.match(/(\d+(?:\.\d+)?)/)||[])[1];
+  if(/记住了什么|档案记忆/.test(t)) return {action:'query_memory'};
+  if(/今日汇报|今天.*情况|汇报/.test(t)) return {action:'briefing'};
+  let mm=t.match(/(?:记住|记下)[:：]?\s*(.+)/);
+  if(mm) return {action:'remember',content:mm[1].trim()};
+  mm=t.match(/(?:忘掉|忘记|删除记忆)[:：]?\s*(.+)/);
+  if(mm) return {action:'forget',content:mm[1].trim()};
+  if(/提前提醒|每日汇总|提醒偏好/.test(t)) return {action:'remember',kind:'reminder_pref',subject:'提醒方式',content:t};
   if(/欠|应收/.test(t)&&!/收.*元|收款/.test(t)) return {action:'query_due'};
   if(/断货|低库存|补货|提醒/.test(t)) return {action:'query_alerts'};
   if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
@@ -678,7 +739,13 @@ async function proposeAndConfirm(type,payload,summary){
     aiSay('我起草好了，请确认：\n'+summary,[
       ['确认执行',async ev=>{ ev.target.disabled=true;
         try{ await api('/api/proposals/'+p.id+'/approve','POST');
-          aiSay('已生效。'); refresh(); }
+          aiSay('已生效。');
+          // 常用客户/货品沉淀到客户档案
+          if(type==='create_partner'&&payload.name)
+            saveMemory('frequent_partner',payload.name,'常用'+({customer:'客户',supplier:'供应商',dealer:'经销商'}[payload.roles&&payload.roles[0]]||'客户'),'ai').catch(()=>{});
+          if(type==='create_item'&&payload.name)
+            saveMemory('frequent_item',payload.name,'常用货品'+(payload.price?'，常用售价 '+payload.price:''),'ai').catch(()=>{});
+          refresh(); }
         catch(e){ aiSay('没生效：'+e.message); } }],
       ['不用了',async ev=>{ ev.target.disabled=true;
         try{ await api('/api/proposals/'+p.id+'/reject','POST'); }catch(e){}
@@ -687,7 +754,30 @@ async function proposeAndConfirm(type,payload,summary){
 }
 async function runIntent(it,text){
   if(!it) it={action:'unknown'};
+  // 对话要点沉淀到客户档案，重启后 AI 仍记得上次事项
+  saveMemory('context','last_topic','上次处理：'+text.slice(0,80),'ai').catch(()=>{});
   switch(it.action){
+    case 'briefing': {
+      const b=DATA.briefing||{};
+      aiSay((b.greeting||'今日暂无待办事项。')+(b.lastContext?'\n'+b.lastContext+'。':'')); break; }
+    case 'query_memory': {
+      const ms=(DATA.memories||[]).filter(m=>m.kind!=='context');
+      aiSay(ms.length?'档案记忆共 '+ms.length+' 条（保存在您的客户档案中，可在「更多」查看、修改或删除）：\n'
+        +ms.map(m=>'· '+(MEMKIND[m.kind]||'记忆')+'「'+m.subject+'」：'+m.content).join('\n')
+        :'档案中暂无记忆。说明“记住：低库存提前提醒”，我会保存到您的客户档案。'); break; }
+    case 'remember': {
+      if(!it.content){ aiSay('请说明需记住的事项，例如：记住：老王常用倍率价。'); break; }
+      try{ await saveMemory(it.kind||'note',it.subject||it.content.slice(0,20),it.content);
+        aiSay('已保存到您的客户档案：'+it.content+'。可在「更多 · AI 档案记忆」查看或删除。'); refresh(); }
+      catch(e){ aiSay('保存未成功：'+e.message); }
+      break; }
+    case 'forget': {
+      const m=(DATA.memories||[]).find(x=>x.subject.includes(it.content)||x.content.includes(it.content));
+      if(!m){ aiSay('档案中未找到对应记忆，可在「更多 · AI 档案记忆」核对。'); break; }
+      try{ await api('/api/ai/memories/'+m.id,'DELETE');
+        aiSay('已删除档案记忆：「'+m.subject+'」。'); refresh(); }
+      catch(e){ aiSay('删除未成功：'+e.message); }
+      break; }
     case 'query_due': {
       if(!DATA.receivables.length){ aiSay('没有欠款，账都收清了。'); break; }
       aiSay('欠款清单：\n'+DATA.receivables.map(r=>'· '+(r.partner_name||'未指定客户')+
@@ -748,7 +838,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.17'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.18'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

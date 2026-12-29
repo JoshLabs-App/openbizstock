@@ -118,6 +118,14 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     actor TEXT, created_at TEXT NOT NULL);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_ext
     ON payments(tenant_id, external_ref) WHERE external_ref IS NOT NULL;
+  -- AI memory lives in the customer's own tenant archive and travels
+  -- with export/sync. It is never stored on our servers.
+  CREATE TABLE IF NOT EXISTS ai_memories (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+    kind TEXT NOT NULL, subject TEXT NOT NULL, content TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE (tenant_id, kind, subject));
   CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT,
     PRIMARY KEY (tenant_id, key));

@@ -402,3 +402,49 @@ fn cabinet_pack_validation() {
     );
     assert!(bad_dim.unwrap_err().1.contains("widthMm"));
 }
+
+#[test]
+fn ai_memory_lives_in_tenant_archive_and_exports() {
+    let (core, auth, _wh, _sku) = setup();
+    core.upsert_ai_memory(&auth, "preference", "提醒方式", "低库存提前提醒", "user")
+        .unwrap();
+    // upsert same subject updates, never duplicates
+    core.upsert_ai_memory(&auth, "preference", "提醒方式", "每日汇总提醒", "user")
+        .unwrap();
+    core.upsert_ai_memory(
+        &auth,
+        "context",
+        "last_topic",
+        "上次处理：新建客户老王",
+        "ai",
+    )
+    .unwrap();
+    let mems = core.ai_memories(&auth).unwrap();
+    assert_eq!(mems.len(), 2);
+    assert!(mems.iter().any(|m| m["content"] == "每日汇总提醒"));
+    // briefing reads real data + last context, invents nothing
+    let b = core.ai_briefing(&auth).unwrap();
+    assert_eq!(b["memoryCount"], 2);
+    assert_eq!(b["lastContext"], "上次处理：新建客户老王");
+    assert!(b["greeting"].as_str().unwrap().contains("今日"));
+    // export/sync package carries the archive memory
+    let exp = core.export_all(&auth).unwrap();
+    assert_eq!(exp["aiMemories"].as_array().unwrap().len(), 2);
+    // another tenant sees none of it
+    let t2 = core.create_tenant("Brand B", "Admin B", None).unwrap();
+    let auth2 = core.authenticate(t2["apiKey"].as_str().unwrap()).unwrap();
+    assert_eq!(core.ai_memories(&auth2).unwrap().len(), 0);
+    // import restores into the other archive; delete works and is scoped
+    let items = exp["aiMemories"].as_array().unwrap().clone();
+    assert_eq!(
+        core.import_ai_memories(&auth2, &items).unwrap()["imported"],
+        2
+    );
+    let id = core.ai_memories(&auth).unwrap()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(core.delete_ai_memory(&auth2, &id).is_err());
+    core.delete_ai_memory(&auth, &id).unwrap();
+    assert_eq!(core.ai_memories(&auth).unwrap().len(), 1);
+}

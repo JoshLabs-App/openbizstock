@@ -2403,7 +2403,7 @@ impl<S: Store> Core<S> {
                 };
                 out.push(json!({"kind": kind, "priority": pri, "code": a["code"],
                     "title": format!("{}：{}", if kind == "overstock" { "库存积压" } else if kind == "out_of_stock" { "已经断货" } else { "库存偏低" }, a["code"].as_str().unwrap_or("")),
-                    "detail": format!("在库 {}，现在能卖 {}。", a["on_hand"], a["available"]),
+                    "detail": format!("在库 {}，可售 {}。", a["on_hand"], a["available"]),
                     "action": "restock"}));
             }
             out.sort_by_key(|r| r["priority"].as_i64().unwrap_or(9));
@@ -2476,6 +2476,163 @@ impl<S: Store> Core<S> {
         })
     }
 
+    // ---- AI memory: stored in the customer's own tenant archive ----
+    pub fn ai_memories(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| self.ai_memories_inner(db, auth))
+    }
+    fn ai_memories_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        self.all(
+            db,
+            "SELECT id,kind,subject,content,source,created_at,updated_at \
+            FROM ai_memories WHERE tenant_id=? ORDER BY kind, subject",
+            &[&auth.tenant_id],
+        )
+    }
+    pub fn upsert_ai_memory(
+        &self,
+        auth: &Auth,
+        kind: &str,
+        subject: &str,
+        content: &str,
+        source: &str,
+    ) -> R<Value> {
+        const KINDS: [&str; 7] = [
+            "preference",
+            "frequent_partner",
+            "frequent_item",
+            "price_habit",
+            "reminder_pref",
+            "context",
+            "note",
+        ];
+        if !KINDS.contains(&kind) {
+            return err(400, "unknown memory kind");
+        }
+        if subject.trim().is_empty() || content.trim().is_empty() {
+            return err(400, "memory subject and content are required");
+        }
+        let (kind, subject, content, source) = (
+            kind.to_string(),
+            subject.trim().to_string(),
+            content.trim().chars().take(500).collect::<String>(),
+            source.to_string(),
+        );
+        self.store.write(|db| {
+            db.execute(
+                "INSERT INTO ai_memories VALUES (?,?,?,?,?,?,?,?) \
+                ON CONFLICT(tenant_id,kind,subject) DO UPDATE SET \
+                content=excluded.content, source=excluded.source, updated_at=excluded.updated_at",
+                params![
+                    id(),
+                    auth.tenant_id,
+                    kind,
+                    subject,
+                    content,
+                    source,
+                    now(),
+                    now()
+                ],
+            )?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "ai_memory.upsert",
+                "ai_memory",
+                &subject,
+                Some(&json!({"kind": kind})),
+            );
+            Ok(json!({"ok": true, "kind": kind, "subject": subject}))
+        })
+    }
+    pub fn delete_ai_memory(&self, auth: &Auth, mem_id: &str) -> R<Value> {
+        let mem_id = mem_id.to_string();
+        self.store.write(|db| {
+            let n = db.execute(
+                "DELETE FROM ai_memories WHERE tenant_id=? AND id=?",
+                params![auth.tenant_id, mem_id],
+            )?;
+            if n == 0 {
+                return err(404, "memory not found");
+            }
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "ai_memory.delete",
+                "ai_memory",
+                &mem_id,
+                None,
+            );
+            Ok(json!({"ok": true}))
+        })
+    }
+    pub fn import_ai_memories(&self, auth: &Auth, items: &[Value]) -> R<Value> {
+        let mut n = 0;
+        for m in items {
+            let (k, subj, c) = (
+                m["kind"].as_str().unwrap_or("note"),
+                m["subject"].as_str().unwrap_or(""),
+                m["content"].as_str().unwrap_or(""),
+            );
+            if !subj.is_empty() && !c.is_empty() {
+                self.upsert_ai_memory(auth, k, subj, c, "sync")?;
+                n += 1;
+            }
+        }
+        Ok(json!({"imported": n}))
+    }
+    /// Proactive briefing from real tenant data only; nothing invented.
+    pub fn ai_briefing(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            let count = |sql: &str| -> R<i64> {
+                Ok(db.query_row(sql, params![auth.tenant_id], |r| r.get(0))?)
+            };
+            let ship =
+                count("SELECT COUNT(*) FROM orders WHERE tenant_id=? AND status='confirmed'")?;
+            let due_cents: i64 = self
+                .receivables_inner(db, auth)?
+                .iter()
+                .map(|r| r["due_cents"].as_i64().unwrap_or(0))
+                .sum();
+            let alerts = self.alerts_inner(db, auth, 90)?;
+            let low = alerts
+                .iter()
+                .filter(|a| matches!(a["type"].as_str(), Some("low_stock") | Some("out_of_stock")))
+                .count();
+            let pending =
+                count("SELECT COUNT(*) FROM proposals WHERE tenant_id=? AND status='pending'")?;
+            let memories = self.ai_memories_inner(db, auth)?;
+            let context = memories
+                .iter()
+                .find(|m| m["kind"].as_str() == Some("context"))
+                .and_then(|m| m["content"].as_str().map(|s| s.to_string()));
+            let mut lines: Vec<String> = Vec::new();
+            if ship > 0 {
+                lines.push(format!("待发货订单 {ship} 单"));
+            }
+            if due_cents > 0 {
+                lines.push(format!("待收款 {}", Money(due_cents).dollars()));
+            }
+            if low > 0 {
+                lines.push(format!("库存偏低或断货 {low} 种"));
+            }
+            if pending > 0 {
+                lines.push(format!("待您确认的 AI 建议 {pending} 条"));
+            }
+            let greeting = if lines.is_empty() {
+                "您好。今日暂无待发货、待收款及库存预警事项。".to_string()
+            } else {
+                format!("您好。今日待办：{}。", lines.join("；"))
+            };
+            Ok(
+                json!({"greeting": greeting, "ship": ship, "dueCents": due_cents,
+                "lowStock": low, "pendingProposals": pending,
+                "memoryCount": memories.len(), "lastContext": context,
+                "memories": memories}),
+            )
+        })
+    }
     pub fn audit_log(&self, auth: &Auth, limit: i64) -> R<Vec<Value>> {
         self.store.read(|db| self.audit_log_inner(db, auth, limit))
     }
@@ -2504,6 +2661,7 @@ impl<S: Store> Core<S> {
             "orders": dump("orders")?, "orderLines": dump("order_lines")?,
             "movements": dump("movements")?, "proposals": dump("proposals")?,
             "payments": dump("payments")?, "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
+            "aiMemories": dump("ai_memories")?,
         }))
     }
 }

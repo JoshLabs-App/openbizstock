@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebChromeClient;
 import android.webkit.WebViewClient;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -128,6 +129,8 @@ public class MainActivity extends Activity {
             s.setAlgorithmicDarkeningAllowed(false);
         }
         web.setWebViewClient(new WebViewClient());
+        // JS prompt/confirm/alert (memory edit, payment entry) need a chrome client
+        web.setWebChromeClient(new WebChromeClient());
         root.removeAllViews();
         root.addView(web);
         web.loadUrl("http://127.0.0.1:8787/");

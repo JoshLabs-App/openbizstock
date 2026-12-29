@@ -132,6 +132,13 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/reminders", get(get_reminders))
         .route("/api/books/status", get(books_status).post(set_books_link))
         .route("/api/audit", get(list_audit))
+        .route("/api/ai/briefing", get(ai_briefing))
+        .route(
+            "/api/ai/memories",
+            get(list_ai_memories).post(upsert_ai_memory),
+        )
+        .route("/api/ai/memories/import", post(import_ai_memories))
+        .route("/api/ai/memories/{id}", delete(delete_ai_memory))
         .route("/api/export", get(export_all))
         .route("/api/import/{kind}", post(import_csv))
         .route("/api/export-csv/{kind}", get(export_csv))
@@ -626,6 +633,51 @@ async fn cabinet_create_order(
     let a = auth(&st, &h)?;
     guard(&a, Scope::Write)?;
     created(cabinet::cabinet_order_draft(&st.core, &a, &b)?)
+}
+
+async fn ai_briefing(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.ai_briefing(&auth(&st, &h)?)?)
+}
+async fn list_ai_memories(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.ai_memories(&auth(&st, &h)?)?))
+}
+async fn upsert_ai_memory(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.upsert_ai_memory(
+        &a,
+        s(&b["kind"]),
+        s(&b["subject"]),
+        s(&b["content"]),
+        if s(&b["source"]).is_empty() {
+            "user"
+        } else {
+            s(&b["source"])
+        },
+    )?)
+}
+async fn delete_ai_memory(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.delete_ai_memory(&a, &id)?)
+}
+async fn import_ai_memories(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    let items = b["memories"].as_array().cloned().unwrap_or_default();
+    ok(st.core.import_ai_memories(&a, &items)?)
 }
 async fn list_audit(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
     ok(json!(st.core.audit_log(&auth(&st, &h)?, 200)?))
