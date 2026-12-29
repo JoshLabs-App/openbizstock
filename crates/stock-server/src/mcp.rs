@@ -52,6 +52,13 @@ pub struct ProposeOrderParams {
     pub idempotency_key: String,
 }
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PolicyCheckParams {
+    #[schemars(
+        description = "Evidence payload from a fresh web search: {countryCode, query, summary, publishedDate, effectiveDate, sources:[{publisher,url,publishedDate}], changes:[{field,newValue,fact,sourceUrl}]}. Every change must cite a source URL from sources; tax rates from model memory are rejected."
+    )]
+    pub evidence: Value,
+}
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ProposeAdjustmentParams {
     pub sku_id: String,
     pub warehouse_id: String,
@@ -181,6 +188,34 @@ impl StockMcp {
                 &p.order,
                 Some(&p.idempotency_key),
             )
+            .map_err(Self::fail)?;
+        Self::text(r)
+    }
+
+    #[tool(
+        description = "Read the tenant's active country rule pack (version, effective date, sources) and any pending policy-update proposal. Use before answering policy questions."
+    )]
+    async fn get_rule_pack(&self) -> Result<CallToolResult, ErrorData> {
+        self.audit("get_rule_pack");
+        Self::text(
+            self.core
+                .rule_pack_proposal(&self.auth)
+                .map_err(Self::fail)?,
+        )
+    }
+
+    #[tool(
+        description = "Propose a country rule-pack update from freshly searched policy evidence (official tax authority / government sources first). This only creates a pending proposal card with the diff; a human must confirm in the admin UI before any new pack version takes effect. Never invent tax rates: every change needs a source URL."
+    )]
+    async fn propose_policy_update(
+        &self,
+        Parameters(p): Parameters<PolicyCheckParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.audit("propose_policy_update");
+        self.require_propose()?;
+        let r = self
+            .core
+            .policy_check(&self.auth, &p.evidence)
             .map_err(Self::fail)?;
         Self::text(r)
     }

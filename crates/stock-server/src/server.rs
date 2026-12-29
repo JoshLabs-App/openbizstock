@@ -135,6 +135,19 @@ pub fn router(core: Core<SqliteStore>) -> Router {
             "/api/config-profile",
             get(get_config_profile).post(set_config_profile),
         )
+        .route("/api/rule-packs", get(list_rule_packs))
+        .route(
+            "/api/rule-packs/policy-check",
+            get(get_rule_pack_state).post(policy_check),
+        )
+        .route(
+            "/api/rule-packs/policy-check/{id}/confirm",
+            post(confirm_rule_pack),
+        )
+        .route(
+            "/api/rule-packs/policy-check/{id}/keep-draft",
+            post(keep_rule_pack_draft),
+        )
         .route("/api/audit", get(list_audit))
         .route("/api/ai/briefing", get(ai_briefing))
         .route(
@@ -889,6 +902,41 @@ async fn set_config_profile(
     let a = auth(&st, &h)?;
     guard(&a, Scope::Write)?;
     ok(st.core.set_config_profile(&a, &b)?)
+}
+async fn list_rule_packs(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    ok(json!({"packs": Core::<SqliteStore>::rule_packs(),
+        "active": st.core.active_rule_pack(&a)?}))
+}
+async fn get_rule_pack_state(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.rule_pack_proposal(&auth(&st, &h)?)?)
+}
+async fn policy_check(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.policy_check(&a, &b)?)
+}
+async fn confirm_rule_pack(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(pid): Path<String>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.confirm_rule_pack(&a, &pid)?)
+}
+async fn keep_rule_pack_draft(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(pid): Path<String>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.keep_rule_pack_draft(&a, &pid)?)
 }
 async fn set_books_link(
     State(st): State<AppState>,

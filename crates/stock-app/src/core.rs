@@ -1296,6 +1296,12 @@ impl<S: Store> Core<S> {
         for l in &lines {
             self.insert_line(db, auth, &oid, input, l)?;
         }
+        // Snapshot the rule pack in force at creation time. Later pack
+        // upgrades never rewrite this order's interpretation.
+        let pack = self.active_rule_pack_inner(db, auth)?;
+        let snapshot = json!({"countryCode": pack["countryCode"], "version": pack["version"],
+            "effectiveDate": pack["effectiveDate"], "taxRate": pack["taxRate"],
+            "taxName": pack["taxName"]});
         self.audit(
             db,
             &auth.tenant_id,
@@ -1303,7 +1309,8 @@ impl<S: Store> Core<S> {
             "order.create",
             "order",
             &oid,
-            Some(&json!({"type": otype.as_str(), "lines": lines.len()})),
+            Some(&json!({"type": otype.as_str(), "lines": lines.len(),
+                "ruleSnapshot": snapshot})),
         );
         self.get_order_inner(db, auth, &oid)
     }
@@ -1336,7 +1343,28 @@ impl<S: Store> Core<S> {
                 l
             })
             .collect::<Vec<_>>());
+        self.attach_rule_snapshot(db, auth, &mut o)?;
         self.decorate_order(db, auth, o)
+    }
+    /// Attach the rule-pack snapshot stamped at creation (audit detail);
+    /// orders created before snapshots existed simply omit the field.
+    fn attach_rule_snapshot(&self, db: &Connection, auth: &Auth, o: &mut Value) -> R<()> {
+        let oid = o["id"].as_str().unwrap_or_default().to_string();
+        if let Some(a) = self.one(
+            db,
+            "SELECT detail FROM audit_log WHERE tenant_id=? AND action='order.create' \
+             AND entity_id=? ORDER BY created_at ASC LIMIT 1",
+            &[&auth.tenant_id, &oid],
+        )? {
+            if let Some(d) = a["detail"].as_str() {
+                if let Ok(dv) = serde_json::from_str::<Value>(d) {
+                    if !dv["ruleSnapshot"].is_null() {
+                        o["ruleSnapshot"] = dv["ruleSnapshot"].clone();
+                    }
+                }
+            }
+        }
+        Ok(())
     }
     pub fn list_orders(
         &self,
@@ -1357,7 +1385,10 @@ impl<S: Store> Core<S> {
         let rows = self.all(db, "SELECT * FROM orders WHERE tenant_id=? AND (? IS NULL OR type=?) AND (? IS NULL OR status=?) ORDER BY created_at DESC, rowid DESC",
             &[&auth.tenant_id, &otype, &otype, &status, &status])?;
         rows.into_iter()
-            .map(|o| self.decorate_order(db, auth, o))
+            .map(|mut o| {
+                self.attach_rule_snapshot(db, auth, &mut o)?;
+                self.decorate_order(db, auth, o)
+            })
             .collect()
     }
     fn set_status(&self, db: &Connection, auth: &Auth, oid: &str, status: OrderStatus) -> R<()> {
@@ -2521,6 +2552,272 @@ impl<S: Store> Core<S> {
         })
     }
 
+    // ---- Country rule packs (L1): versioned, dated, sourced. The config
+    // profile references a pack version. A policy check never edits a pack:
+    // the AI searches the web (official tax authority first), submits the
+    // evidence here, and this core computes the diff and stores it as a
+    // pending proposal card. Only an explicit human confirmation promotes
+    // it to a new pack version (+1). Unconfirmed proposals stay drafts
+    // marked unverified and never reach live documents. Historical orders
+    // keep the rule snapshot stamped at creation time.
+    pub fn rule_packs() -> Vec<Value> {
+        vec![
+            json!({"countryCode":"SG","country":"新加坡","version":1,"status":"verified",
+                "taxName":"消费税（GST）","taxRate":9,"currency":"SGD",
+                "registrationThreshold":1000000,"registrationThresholdCurrency":"SGD",
+                "invoiceNowRequirement":"自愿登记且设立未满 6 个月的公司，自 2025 年 11 月 1 日起须经 InvoiceNow 向税务局传送发票数据",
+                "effectiveDate":"2024-01-01",
+                "sources":[{"publisher":"新加坡税务局（IRAS）《消费税企业通用指南》第 17 版（2026 年 1 月 30 日），经 LookupTax 核对",
+                    "url":"https://www.lookuptax.com/tax-map/singapore","publishedDate":"2026-01-30"}]}),
+            json!({"countryCode":"CA-ON","country":"加拿大·安大略省","version":1,"status":"verified",
+                "taxName":"统一销售税（HST）","taxRate":13,"currency":"CAD",
+                "registrationThreshold":30000,"registrationThresholdCurrency":"CAD",
+                "effectiveDate":"2010-07-01",
+                "sources":[{"publisher":"加拿大税务局（CRA）消费税／统一销售税税率表",
+                    "url":"https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-which-rate/calculator.html","publishedDate":"2025-04-01"}]}),
+        ]
+    }
+    fn pack_field_label(field: &str) -> String {
+        match field {
+            "taxRate" => "税率（%）".to_string(),
+            "taxName" => "税种".to_string(),
+            "currency" => "币种".to_string(),
+            "registrationThreshold" => "强制登记门槛".to_string(),
+            "invoiceNowRequirement" => "电子发票（InvoiceNow）要求".to_string(),
+            other => other.to_string(),
+        }
+    }
+    /// The pack currently in force for this tenant: a confirmed tenant pack
+    /// if one exists, else the curated registry pack for the profile's
+    /// country, else a draft marker (never silently invented numbers).
+    pub fn active_rule_pack(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| self.active_rule_pack_inner(db, auth))
+    }
+    fn active_rule_pack_inner(&self, db: &Connection, auth: &Auth) -> R<Value> {
+        if let Some(raw) = self.setting_inner(db, auth, "rule_pack_active")? {
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                return Ok(v);
+            }
+        }
+        let profile = self.config_profile(auth)?;
+        let code = profile["rulePackCountry"].as_str().unwrap_or("");
+        let by_name = Self::rule_packs()
+            .into_iter()
+            .find(|p| p["countryCode"] == json!(code) || p["country"] == profile["region"]);
+        Ok(by_name.unwrap_or_else(|| {
+            json!({"countryCode": code, "country": profile["region"], "version": 0,
+            "status":"draft-unverified","taxName": profile["taxName"], "taxRate": profile["taxRate"],
+            "currency": profile["currency"], "effectiveDate": null, "sources": []})
+        }))
+    }
+    fn save_setting(&self, db: &Connection, auth: &Auth, key: &str, value: &Value) -> R<()> {
+        db.execute(
+            "INSERT INTO tenant_settings VALUES (?,?,?) \
+             ON CONFLICT(tenant_id,key) DO UPDATE SET value=excluded.value",
+            params![auth.tenant_id, key, value.to_string()],
+        )?;
+        Ok(())
+    }
+    fn get_setting_json(&self, db: &Connection, auth: &Auth, key: &str) -> R<Value> {
+        let raw = self.setting_inner(db, auth, key)?;
+        Ok(raw
+            .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+            .unwrap_or(json!(null)))
+    }
+    /// Policy check, step 1: the AI (or the user pasting AI results) submits
+    /// freshly searched evidence. Every proposed change must cite a source
+    /// URL that is listed in `sources`; key numbers without retrieval
+    /// evidence are rejected outright — model memory may not set tax rates.
+    /// Returns the proposal card (diff vs the active pack). Nothing is
+    /// applied at this stage.
+    pub fn policy_check(&self, auth: &Auth, input: &Value) -> R<Value> {
+        let country = input["countryCode"].as_str().unwrap_or("");
+        if country.is_empty() {
+            return err(400, "countryCode is required");
+        }
+        let sources = input["sources"].as_array().cloned().unwrap_or_default();
+        if sources.is_empty() {
+            return err(
+                400,
+                "政策检索必须附来源出处：没有检索证据，不能提出规则变更",
+            );
+        }
+        let mut urls: Vec<String> = Vec::new();
+        for s in &sources {
+            let u = s["url"].as_str().unwrap_or("");
+            if !u.starts_with("https://") {
+                return err(400, "每个来源都必须给出可打开的 https 链接");
+            }
+            urls.push(u.to_string());
+        }
+        let effective = input["effectiveDate"].as_str().unwrap_or("");
+        if effective.len() != 10 {
+            return err(400, "必须给出政策生效日期（YYYY-MM-DD）");
+        }
+        let changes = input["changes"].as_array().cloned().unwrap_or_default();
+        if changes.is_empty() {
+            return err(400, "没有差异点：检索结论与现行规则一致时无需提议");
+        }
+        let active = self.active_rule_pack(auth)?;
+        if active["countryCode"].as_str() != Some(country) {
+            return err(400, "检索的国家与当前配置档案的国家不一致");
+        }
+        let mut diff = Vec::new();
+        for c in &changes {
+            let field = c["field"].as_str().unwrap_or("");
+            let src = c["sourceUrl"].as_str().unwrap_or("");
+            if field.is_empty() || c["newValue"].is_null() {
+                return err(400, "每项变更必须写明字段与新值");
+            }
+            if !urls.iter().any(|u| u == src) {
+                return err(
+                    400,
+                    "关键数字必须有检索证据：变更项的来源链接不在来源清单中，已拒绝",
+                );
+            }
+            let from = active[field].clone();
+            if from == c["newValue"] {
+                continue; // searched, but identical to current pack: not a diff
+            }
+            diff.push(
+                json!({"field": field, "label": Self::pack_field_label(field),
+                "from": from, "to": c["newValue"], "fact": c["fact"],
+                "sourceUrl": src}),
+            );
+        }
+        if diff.is_empty() {
+            return Ok(json!({"status":"no_change","countryCode": country,
+                "message":"检索证据显示现行规则包与最新政策一致，无需更新",
+                "activeVersion": active["version"], "sources": sources}));
+        }
+        let proposal = json!({
+            "id": id(), "status": "pending_confirmation",
+            "countryCode": country, "query": input["query"],
+            "summary": input["summary"], "sources": sources,
+            "publishedDate": input["publishedDate"], "effectiveDate": effective,
+            "baseVersion": active["version"], "diff": diff,
+            "createdAt": now(),
+            "notice": "未确认前不生效：现行单据仍按旧版规则包处理，历史单据保留当时快照、不回溯改动；确认后新版仅适用于生效日起的新单据。"});
+        let text = proposal.clone();
+        self.store.write(|db| {
+            self.save_setting(db, auth, "rule_pack_proposal", &text)?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "rule_pack.policy_check",
+                "rule_pack",
+                country,
+                Some(&text),
+            );
+            Ok(proposal.clone())
+        })
+    }
+    pub fn rule_pack_proposal(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            let p = self.get_setting_json(db, auth, "rule_pack_proposal")?;
+            let h = self.get_setting_json(db, auth, "rule_pack_history")?;
+            Ok(json!({"proposal": p, "history": h, "active": self.active_rule_pack_inner(db, auth)?}))
+        })
+    }
+    /// Policy check, step 2a: keep the proposal as an unverified draft.
+    /// Explicitly does NOT touch the active pack or the profile.
+    pub fn keep_rule_pack_draft(&self, auth: &Auth, proposal_id: &str) -> R<Value> {
+        let pid = proposal_id.to_string();
+        self.store.write(|db| {
+            let mut p = self.get_setting_json(db, auth, "rule_pack_proposal")?;
+            if p["id"].as_str() != Some(pid.as_str()) {
+                return err(404, "proposal not found");
+            }
+            p["status"] = json!("draft_unverified");
+            p["keptAt"] = json!(now());
+            self.save_setting(db, auth, "rule_pack_proposal", &p)?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "rule_pack.keep_draft",
+                "rule_pack",
+                p["countryCode"].as_str().unwrap_or(""),
+                Some(&p),
+            );
+            Ok(p)
+        })
+    }
+    /// Policy check, step 2b: human confirmation promotes the proposal to a
+    /// new pack version (+1), stamps the confirmation time, and points the
+    /// config profile at the new version. Only fields in the confirmed diff
+    /// change; historical orders keep their creation-time snapshot.
+    pub fn confirm_rule_pack(&self, auth: &Auth, proposal_id: &str) -> R<Value> {
+        let pid = proposal_id.to_string();
+        self.store.write(|db| {
+            let mut p = self.get_setting_json(db, auth, "rule_pack_proposal")?;
+            if p["id"].as_str() != Some(pid.as_str()) {
+                return err(404, "proposal not found");
+            }
+            if p["status"].as_str() != Some("pending_confirmation") {
+                return err(409, "该提议已处理，不能重复确认");
+            }
+            let mut pack = self.active_rule_pack_inner(db, auth)?;
+            let base = pack["version"].as_i64().unwrap_or(0);
+            if p["baseVersion"].as_i64() != Some(base) {
+                return err(409, "规则包已更新，该提议基于旧版本，请重新检索核对");
+            }
+            for d in p["diff"].as_array().cloned().unwrap_or_default() {
+                if let Some(f) = d["field"].as_str() {
+                    pack[f] = d["to"].clone();
+                }
+            }
+            pack["version"] = json!(base + 1);
+            pack["status"] = json!("verified");
+            pack["effectiveDate"] = p["effectiveDate"].clone();
+            pack["sources"] = p["sources"].clone();
+            pack["confirmedAt"] = json!(now());
+            pack["confirmedFromProposal"] = json!(pid);
+            self.save_setting(db, auth, "rule_pack_active", &pack)?;
+            let mut hist = self
+                .get_setting_json(db, auth, "rule_pack_history")?
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            hist.push(pack.clone());
+            self.save_setting(db, auth, "rule_pack_history", &json!(hist))?;
+            p["status"] = json!("confirmed");
+            p["confirmedAt"] = pack["confirmedAt"].clone();
+            p["newVersion"] = json!(base + 1);
+            self.save_setting(db, auth, "rule_pack_proposal", &p)?;
+            // Point the config profile at the new pack version. Read it on
+            // this same connection: opening a nested read inside the write
+            // transaction would lock the settings table.
+            let mut profile = self.get_setting_json(db, auth, "config_profile")?;
+            if !profile.is_object() {
+                profile = json!({});
+            }
+            profile["rulePackCountry"] = pack["countryCode"].clone();
+            profile["rulePackVersion"] = json!(base + 1);
+            profile["rulePackEffectiveDate"] = pack["effectiveDate"].clone();
+            profile["packSource"] = json!("verified-rule-pack");
+            profile["taxVerified"] = json!(true);
+            if !pack["taxRate"].is_null() {
+                profile["taxRate"] = pack["taxRate"].clone();
+            }
+            if !pack["taxName"].is_null() {
+                profile["taxName"] = pack["taxName"].clone();
+            }
+            self.save_setting(db, auth, "config_profile", &profile)?;
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "rule_pack.confirm",
+                "rule_pack",
+                pack["countryCode"].as_str().unwrap_or(""),
+                Some(&pack),
+            );
+            Ok(json!({"pack": pack, "profile": profile}))
+        })
+    }
+
     // ---- AI memory: stored in the customer's own tenant archive ----
     pub fn ai_memories(&self, auth: &Auth) -> R<Vec<Value>> {
         self.store.read(|db| self.ai_memories_inner(db, auth))
@@ -2709,6 +3006,9 @@ impl<S: Store> Core<S> {
             "aiMemories": dump("ai_memories")?,
             "configProfile": self.setting_inner(db, auth, "config_profile")?
                 .and_then(|r| serde_json::from_str::<Value>(&r).ok()).unwrap_or_else(|| json!({})),
+            "rulePack": self.active_rule_pack_inner(db, auth)?,
+            "rulePackHistory": self.get_setting_json(db, auth, "rule_pack_history")?,
+            "rulePackProposal": self.get_setting_json(db, auth, "rule_pack_proposal")?,
         }))
     }
 }

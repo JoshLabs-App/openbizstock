@@ -249,6 +249,11 @@
    <div id="profile-body" class="muted">打开中…</div>
    <div class="btnrow"><button class="ghost" onclick="editProfile()">修改配置</button></div>
    <p class="muted">国家/地区、币种、税、价格方式按您的实际情况配置，列表外一样能配。修改后历史单据保留原价格快照。</p></div>
+  <div class="card" id="rulepack-card"><h3>国家规则包</h3>
+   <div id="rulepack-body" class="muted">打开中…</div>
+   <div id="rulepack-proposal"></div>
+   <div class="btnrow"><button class="ghost" onclick="checkPolicy()">查最新政策</button></div>
+   <p class="muted">点「查最新政策」或直接对 AI 说「查一下当地最新税率政策」：AI 联网检索官方税务机关与政府公告，带来源与生效日期生成提议卡；您确认后才升级为新版规则包。未确认的提议只是草案，不影响记账。历史单据保留创建时的规则快照，新版只适用于生效日起的新单据。</p></div>
   <div class="card" id="books-card"><h3>与账本联动 · OpenBizBooks</h3>
    <div id="books-status" class="muted">打开中…</div>
    <div class="btnrow"><button class="ghost" id="books-btn" onclick="toggleBooks()">连接账本</button></div>
@@ -259,7 +264,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.19 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.20 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -317,7 +322,8 @@ async function refresh(){
       api('/api/alerts'),api('/api/movements'),api('/api/skus'),
       api('/api/partners'),api('/api/receivables'),api('/api/reminders'),api('/api/books/status'),
       api('/api/ai/briefing'),api('/api/ai/memories'),api('/api/config-profile').catch(()=>({}))]);
-    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile};
+    const rulepack=await api('/api/rule-packs/policy-check').catch(()=>({}));
+    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile,rulepack};
     $('conn').textContent='';
     renderAll();
   }catch(e){ $('conn').textContent='连接异常'; $('hero-sub').innerHTML='<span class="err">'+e.message+'</span>'; }
@@ -331,13 +337,52 @@ function renderProfile(){
    '<br>类型：'+(pf.bizType||'—')+' · 行业：'+(pf.industry||'—')+' · 仓库：'+(pf.warehouseCount||1)+' 个'+
    '<br>价格：'+(pf.pricing||'—')+' · 先解决：'+(pf.goal||'—');
 }
+function esc(s){return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function renderRulePack(){
+  const rp=DATA.rulepack||{}; const a=rp.active||{}; const el=$('rulepack-body'); if(!el) return;
+  if(!a.country && !a.countryCode){ el.textContent='尚未配置国家。先在配置档案中填写国家/地区。'; }
+  else{
+    const src=(a.sources||[]).map(s=>'<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.publisher)+'</a>').join('；');
+    el.innerHTML='国家/地区：'+esc(a.country||a.countryCode)+' · 规则包版本：<b>v'+esc(a.version)+'</b>'+(a.status==='draft-unverified'?' · 草案待核实':' · 已核实')+
+     '<br>税：'+esc(a.taxName||'待核实')+(a.taxRate!==null&&a.taxRate!==undefined?' '+esc(a.taxRate)+'%':'（税率待确认）')+' · 生效日期：'+esc(a.effectiveDate||'—')+
+     (a.confirmedAt?'<br>确认时间：'+esc(String(a.confirmedAt).slice(0,19).replace('T',' ')):'')+
+     (src?'<br>来源出处：'+src:'');
+  }
+  const box=$('rulepack-proposal'); if(!box) return;
+  const p=rp.proposal;
+  if(!p||p.status==='confirmed'){ box.innerHTML=''; return; }
+  const diff=(p.diff||[]).map(d=>'<div style="margin:10px 0"><b>'+esc(d.label||d.field)+'</b><br>现行（v'+esc(p.baseVersion)+'）：'+esc(typeof d.from==='object'?JSON.stringify(d.from):d.from)+'<br>最新政策：<b>'+esc(typeof d.to==='object'?JSON.stringify(d.to):d.to)+'</b></div>').join('');
+  const src=(p.sources||[]).map(s=>'<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.publisher)+'</a>').join('；');
+  box.innerHTML='<div class="card" style="border:2px solid var(--hatch-widget-accent,#b8860b);margin-top:10px"><h3>政策更新提议卡'+(p.status==='draft_unverified'?'（草案待核实）':'')+'</h3>'+
+   '<p>'+esc(p.summary||'')+'</p>'+diff+
+   '<p class="muted">发布日期：'+esc(p.publishedDate||'—')+' · 生效日期：'+esc(p.effectiveDate||'—')+'<br>来源：'+src+'<br>'+esc(p.notice||'')+'</p>'+
+   (p.status==='pending_confirmation'?'<div class="btnrow"><button onclick="confirmRulePack(\''+p.id+'\')">确认，升级为新版规则包</button><button class="ghost" onclick="keepRulePackDraft(\''+p.id+'\')">先保留草案，待核实</button></div>':'')+
+   '<div id="rulepack-msg" class="muted"></div></div>';
+}
+function checkPolicy(){
+  const pf=DATA.profile||{};
+  openAI('查一下'+(pf.region||'当地')+'最新税率政策');
+  aiSay('好的，我会联网检索'+(pf.region||'当地')+'官方税务机关与政府公告的最新政策，核对与现行规则包的差异。检索结果会生成一张提议卡放在「国家规则包」处：写明政策内容、来源链接、发布与生效日期和差异点。您确认后才升级版本；不确认就保持草案待核实，不会影响记账。税率等关键数字只采用检索到的官方证据，不凭记忆填写。');
+}
+async function confirmRulePack(pid){
+  try{ const r=await api('/api/rule-packs/policy-check/'+pid+'/confirm','POST',{});
+    $('rulepack-msg').textContent='已确认：规则包升级为 v'+r.pack.version+'，自 '+r.pack.effectiveDate+' 起适用于新单据；历史单据不变。';
+    await refresh();
+  }catch(e){ $('rulepack-msg').textContent='确认失败：'+e.message; }
+}
+async function keepRulePackDraft(pid){
+  try{ await api('/api/rule-packs/policy-check/'+pid+'/keep-draft','POST',{});
+    $('rulepack-msg').textContent='已保留为草案待核实，现行规则包未改动。';
+    await refresh();
+  }catch(e){ $('rulepack-msg').textContent='操作失败：'+e.message; }
+}
 function editProfile(){
   obEdit=true; obAck=''; obHint='';
   for(const k of Object.keys(obAns)) delete obAns[k];
   go('onboard'); obRender();
 }
 function renderAll(){
-  renderProfile();
+  renderProfile(); renderRulePack();
   const s=DATA.stock;
   const sum=k=>s.reduce((a,r)=>a+Number(r[k]||0),0);
   $('hero-num').innerHTML=fmt(sum('committable'))+'<small> 件</small>';
@@ -1046,7 +1091,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.19'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.20'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

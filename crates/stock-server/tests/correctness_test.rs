@@ -584,3 +584,100 @@ fn config_profile_any_country_and_snapshot() {
     );
     assert!(core.set_config_profile(&auth, &json!("nope")).is_err());
 }
+
+// Rule-pack live policy loop: evidence-gated proposal -> diff card ->
+// human confirm promotes version+1; unconfirmed stays draft; orders keep
+// their creation-time rule snapshot across an upgrade.
+#[test]
+fn rule_pack_policy_loop_singapore_invoicenow() {
+    let (core, auth, wh, sku) = setup();
+    core.set_config_profile(
+        &auth,
+        &json!({"region":"新加坡","countryCode":"SG","rulePackCountry":"SG",
+                "currency":"SGD","taxName":"消费税（GST）","taxRate":9}),
+    )
+    .unwrap();
+    let active = core.active_rule_pack(&auth).unwrap();
+    assert_eq!(active["version"], json!(1));
+    assert_eq!(active["taxRate"], json!(9));
+    assert!(!active["sources"].as_array().unwrap().is_empty());
+
+    // Order created under v1 keeps the v1 snapshot forever.
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type":"sales","warehouseId":wh,
+                    "lines":[{"skuId":sku,"qty":1,"unitPrice":50}]}),
+        )
+        .unwrap();
+    assert_eq!(order["ruleSnapshot"]["version"], json!(1));
+
+    let evidence = json!({
+        "countryCode":"SG","query":"查一下新加坡最新税率政策",
+        "summary":"GST 税率维持 9%；新政策为电子发票要求分阶段强制：2026-04-01 起所有新自愿登记者须经 InvoiceNow 向 IRAS 传送发票数据，2028-04-01 起扩展至新强制登记者，2031-04-01 前覆盖全部登记者。",
+        "publishedDate":"2026-02-26","effectiveDate":"2026-04-01",
+        "sources":[
+            {"publisher":"新加坡税务局（IRAS）：GST InvoiceNow Requirement","url":"https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-invoicenow-requirement","publishedDate":"2026-12-07"},
+            {"publisher":"新加坡税务局（IRAS）2026 年供应委员会公告：2031 年 4 月前扩展至全部 GST 登记企业","url":"https://www.iras.gov.sg/news-events/newsroom/committee-of-supply-2026--extension-of-gst-invoicenow-requirement-to-all-gst-registered-businesses-by-april-2031","publishedDate":"2026-02-26"}],
+        "changes":[
+            {"field":"invoiceNowRequirement","fact":"2026-04-01 起所有新自愿登记者均须经 InvoiceNow 向 IRAS 传送发票数据；其后分阶段扩展，2031-04-01 前覆盖全部 GST 登记企业",
+             "newValue":"2026-04-01 起所有新自愿登记者须经 InvoiceNow 向 IRAS 传送发票数据；2028-04-01 起扩展至新强制登记者；2031-04-01 前覆盖全部 GST 登记企业",
+             "sourceUrl":"https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-invoicenow-requirement"},
+            {"field":"taxRate","fact":"GST 税率维持 9%（与现行一致，应被过滤）","newValue":9,
+             "sourceUrl":"https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-invoicenow-requirement"}]});
+
+    // Guard: a rate change without a listed source is rejected.
+    let mut bad = evidence.clone();
+    bad["changes"] = json!([{"field":"taxRate","newValue":10,"fact":"无来源",
+        "sourceUrl":"https://example.com/not-in-sources"}]);
+    assert!(core.policy_check(&auth, &bad).is_err());
+    // Guard: no sources at all is rejected.
+    let mut no_src = evidence.clone();
+    no_src["sources"] = json!([]);
+    assert!(core.policy_check(&auth, &no_src).is_err());
+
+    let proposal = core.policy_check(&auth, &evidence).unwrap();
+    assert_eq!(proposal["status"], json!("pending_confirmation"));
+    assert_eq!(proposal["baseVersion"], json!(1));
+    // identical taxRate filtered out of the diff; only the real change stays
+    assert_eq!(proposal["diff"].as_array().unwrap().len(), 1);
+    assert_eq!(proposal["diff"][0]["field"], json!("invoiceNowRequirement"));
+    // Not confirmed yet: active pack unchanged.
+    assert_eq!(core.active_rule_pack(&auth).unwrap()["version"], json!(1));
+
+    // Keep-as-draft path: still no promotion.
+    let pid = proposal["id"].as_str().unwrap().to_string();
+    let kept = core.keep_rule_pack_draft(&auth, &pid).unwrap();
+    assert_eq!(kept["status"], json!("draft_unverified"));
+    assert_eq!(core.active_rule_pack(&auth).unwrap()["version"], json!(1));
+
+    // Fresh check supersedes the draft; confirmation promotes to v2.
+    let proposal2 = core.policy_check(&auth, &evidence).unwrap();
+    let pid2 = proposal2["id"].as_str().unwrap().to_string();
+    let done = core.confirm_rule_pack(&auth, &pid2).unwrap();
+    assert_eq!(done["pack"]["version"], json!(2));
+    assert_eq!(done["pack"]["effectiveDate"], json!("2026-04-01"));
+    assert!(done["pack"]["confirmedAt"].as_str().is_some());
+    assert_eq!(done["profile"]["rulePackVersion"], json!(2));
+    assert_eq!(done["profile"]["taxRate"], json!(9));
+    // Double confirmation is refused.
+    assert!(core.confirm_rule_pack(&auth, &pid2).is_err());
+    // History has exactly the confirmed v2; old order still shows v1.
+    let state = core.rule_pack_proposal(&auth).unwrap();
+    assert_eq!(state["history"].as_array().unwrap().len(), 1);
+    let orders = core.list_orders(&auth, None, None).unwrap();
+    let o = orders.iter().find(|o| o["id"] == order["id"]).unwrap();
+    assert_eq!(o["ruleSnapshot"]["version"], json!(1));
+    // A new order snapshots v2.
+    let order2 = core
+        .create_order(
+            &auth,
+            &json!({"type":"sales","warehouseId":wh,
+                    "lines":[{"skuId":sku,"qty":1,"unitPrice":50}]}),
+        )
+        .unwrap();
+    assert_eq!(order2["ruleSnapshot"]["version"], json!(2));
+    // Export carries the pack + history for support reproduction.
+    let ex = core.export_all(&auth).unwrap();
+    assert_eq!(ex["rulePack"]["version"], json!(2));
+}
