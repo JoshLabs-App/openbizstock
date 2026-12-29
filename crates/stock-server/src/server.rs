@@ -131,7 +131,10 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/receivables", get(get_receivables))
         .route("/api/reminders", get(get_reminders))
         .route("/api/books/status", get(books_status).post(set_books_link))
-        .route("/api/config-profile", get(get_config_profile).post(set_config_profile))
+        .route(
+            "/api/config-profile",
+            get(get_config_profile).post(set_config_profile),
+        )
         .route("/api/audit", get(list_audit))
         .route("/api/ai/briefing", get(ai_briefing))
         .route(

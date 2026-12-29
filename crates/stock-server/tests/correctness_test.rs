@@ -553,7 +553,10 @@ fn config_profile_any_country_and_snapshot() {
         )
         .unwrap();
     assert_eq!(saved["region"], json!("越南"));
-    assert_eq!(core.config_profile(&auth).unwrap()["currency"], json!("VND"));
+    assert_eq!(
+        core.config_profile(&auth).unwrap()["currency"],
+        json!("VND")
+    );
     // historical order snapshot survives a later profile change
     let order = core
         .create_order(
@@ -562,13 +565,19 @@ fn config_profile_any_country_and_snapshot() {
                     "lines":[{"skuId":sku,"qty":2,"unitPrice":50}]}),
         )
         .unwrap();
-    core.set_config_profile(&auth, &json!({"region":"新加坡","currency":"SGD","taxRate":9}))
-        .unwrap();
+    core.set_config_profile(
+        &auth,
+        &json!({"region":"新加坡","currency":"SGD","taxRate":9}),
+    )
+    .unwrap();
     let orders = core.list_orders(&auth, None, None).unwrap();
     let o = orders.iter().find(|o| o["id"] == order["id"]).unwrap();
     assert_eq!(o["total"], json!(100.0));
     // merge keeps other fields; export carries profile
-    assert_eq!(core.config_profile(&auth).unwrap()["language"], json!("中文"));
+    assert_eq!(
+        core.config_profile(&auth).unwrap()["language"],
+        json!("中文")
+    );
     assert_eq!(
         core.export_all(&auth).unwrap()["configProfile"]["region"],
         json!("新加坡")
