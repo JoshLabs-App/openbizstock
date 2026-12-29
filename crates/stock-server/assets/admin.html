@@ -106,7 +106,7 @@
  ol{line-height:1.8}
  .num,td,th,input,select,textarea,button{font-variant-numeric:tabular-nums}
  /* AI 助手 */
- .ai-card{background:linear-gradient(135deg,var(--deep),var(--brand));color:#fff;border-radius:8px;padding:16px;margin-bottom:12px}
+ .ai-card{background:var(--brand);color:#fff;border-radius:8px;padding:16px;margin-bottom:12px}
  .ai-card h3{margin:0 0 4px;font-size:18px}
  .ai-card .muted{color:rgba(255,255,255,.82)}
  .ai-in{display:flex;gap:8px;margin-top:12px}
@@ -244,7 +244,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.14 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.15 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -748,7 +748,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.14'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.15'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;
@@ -756,9 +756,10 @@ function downloadUpdate(){ window.open(_updUrl); }
   const newer=v.version.split('.').map(Number), cur=APP_VERSION.split('.').map(Number);
   if(!(newer[0]>cur[0]||(newer[0]===cur[0]&&(newer[1]>cur[1]||(newer[1]===cur[1]&&newer[2]>cur[2]))))) return;
   const ua=navigator.userAgent;
-  _updUrl=/Android/i.test(ua)?'https://openbizstock.com/download/android':/Macintosh/i.test(ua)?'https://openbizstock.com/download/mac':/Windows/i.test(ua)?'https://openbizstock.com/download/windows':'https://openbizstock.com/download/linux';
+  if(/Android/i.test(ua)) return; // 安卓版打开自动下载并弹出安装确认，无需在此提示
+  _updUrl=/Macintosh/i.test(ua)?'https://openbizstock.com/download/mac':/Windows/i.test(ua)?'https://openbizstock.com/download/windows':'https://openbizstock.com/download/linux';
   $('upd-title').textContent='有新版本 '+v.version+'，您正在用 '+APP_VERSION;
-  $('upd-note').textContent=(v.notes||'建议更新到最新版。')+' 下载后覆盖安装即可，数据不会丢。';
+  $('upd-note').textContent=(v.notes||'建议更新到最新版。')+' 点「下载新版」获取对应平台安装包，覆盖安装即可，数据保留。';
   $('upd-card').style.display='block';
 }catch(e){} })();
 </script></body></html>
