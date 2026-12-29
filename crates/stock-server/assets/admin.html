@@ -289,7 +289,7 @@ const NAMES={sales:'客户订单',purchase:'进货单',dealer_order:'经销商�
 const nm=t=>NAMES[t]||t;
 const fmt=n=>Number(n||0).toLocaleString('en-US').replace(/,/g,'<span class="tsep">,</span>');
 const day=s=>String(s||'').slice(0,10);
-function blk(n,u,cls){return '<div class="blk '+(cls||'')+'"><div class="n">'+fmt(n)+'</div><div class="u">'+u+'</div></div>';}
+function blk(n,u,cls){return '<div class="blk '+(cls||'')+'"><div class="n">'+(typeof n==='number'?fmt(n):n)+'</div><div class="u">'+u+'</div></div>';}
 function row(t1,t2,right,onclick){
   return '<div class="row"'+(onclick?' onclick="'+onclick+'"':'')+'><div class="tx"><div class="t1">'+t1+
    '</div><div class="t2">'+t2+'</div></div>'+right+'</div>';
@@ -345,7 +345,7 @@ function renderOrders(){
       :(o.due>0?'<button class="sm" onclick="payOrder(\''+o.id+'\','+o.due+')">收款</button>':'');
     return row((o.partner_name||nm(o.type))+' · '+nm(o.status),
       day(o.created_at)+' · 总额 '+money(o.total)+' · 已收 '+money(o.paid)+(o.due>0?' · <span class="err">欠款 '+money(o.due)+'</span>':' · 已结清')+(o.shortage_note?' · <span class="err">'+o.shortage_note+'</span>':''),
-      act||blk('','', 'gray').replace('>0<','><'));
+      act||blk('—','已结清','gray'));
   }).join(''):'<div class="empty">暂无订单。可通过 AI 助手建单，或在 CabinetX 下单。</div>';
 }
 function renderMoves(){
@@ -570,7 +570,7 @@ function renderPartners(){
   $('partner-rows').innerHTML=DATA.partners.length?DATA.partners.map(p=>{
     const due=(DATA.receivables.find(r=>r.partner_id===p.id)||{}).due||0;
     return row(p.name,(p.roles||[]).map(r=>ROLE[r]||r).join('、')+(p.phone?' · '+p.phone:''),
-      due>0?blk(money(due),'欠款','red'):blk('','', 'gray').replace('>0<','><'));
+      due>0?blk(money(due),'欠款','red'):blk('—','无欠款','gray'));
   }).join(''):'<div class="empty">还没有客户和供应商。点上面新建，或让 AI 新建。</div>';
   $('od-partner').innerHTML='<option value="">选择客户（可不选）</option>'+
     DATA.partners.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('');
