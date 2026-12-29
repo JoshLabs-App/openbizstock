@@ -1336,7 +1336,7 @@ impl<S: Store> Core<S> {
                 l
             })
             .collect::<Vec<_>>());
-        Ok(o)
+        self.decorate_order(db, auth, o)
     }
     pub fn list_orders(
         &self,
@@ -1354,8 +1354,11 @@ impl<S: Store> Core<S> {
         otype: Option<&str>,
         status: Option<&str>,
     ) -> R<Vec<Value>> {
-        self.all(db, "SELECT * FROM orders WHERE tenant_id=? AND (? IS NULL OR type=?) AND (? IS NULL OR status=?) ORDER BY created_at DESC, rowid DESC",
-            &[&auth.tenant_id, &otype, &otype, &status, &status])
+        let rows = self.all(db, "SELECT * FROM orders WHERE tenant_id=? AND (? IS NULL OR type=?) AND (? IS NULL OR status=?) ORDER BY created_at DESC, rowid DESC",
+            &[&auth.tenant_id, &otype, &otype, &status, &status])?;
+        rows.into_iter()
+            .map(|o| self.decorate_order(db, auth, o))
+            .collect()
     }
     fn set_status(&self, db: &Connection, auth: &Auth, oid: &str, status: OrderStatus) -> R<()> {
         db.execute(
@@ -2114,8 +2117,363 @@ impl<S: Store> Core<S> {
                 payload["partnerId"].as_str(),
                 payload["multiplier"].as_f64(),
             ),
+            "create_partner" => {
+                let roles: Vec<String> = payload["roles"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|r| r.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.create_partner_inner(
+                    db,
+                    auth,
+                    payload["name"].as_str().unwrap_or_default(),
+                    &roles,
+                    payload,
+                )
+            }
+            "create_item" => {
+                let prod = self.create_product_inner(
+                    db,
+                    auth,
+                    payload["name"].as_str().unwrap_or_default(),
+                    payload["category"].as_str(),
+                )?;
+                let code = payload["code"]
+                    .as_str()
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| format!("ITEM-{}", id()[..8].to_uppercase()));
+                let sku = self.create_sku_inner(
+                    db,
+                    auth,
+                    prod["id"].as_str().unwrap_or_default(),
+                    &code,
+                    payload,
+                )?;
+                if let Some(price) = payload["price"].as_f64() {
+                    let lists = self.all(
+                        db,
+                        "SELECT id FROM price_lists WHERE tenant_id=? ORDER BY created_at LIMIT 1",
+                        &[&auth.tenant_id],
+                    )?;
+                    let list_id = match lists.first() {
+                        Some(l) => l["id"].as_str().unwrap_or_default().to_string(),
+                        None => self.create_price_list_inner(db, auth, "价格表", "USD")?["id"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string(),
+                    };
+                    self.set_price_inner(
+                        db,
+                        auth,
+                        &list_id,
+                        sku["id"].as_str().unwrap_or_default(),
+                        Some(Money::from_dollars(price)),
+                        None,
+                        None,
+                    )?;
+                }
+                if let Some(opening) = payload["openingQty"].as_f64() {
+                    if opening != 0.0 {
+                        let whs = self.list_warehouses_inner(db, auth)?;
+                        if let Some(w) = whs.first() {
+                            self.adjust_stock_inner(
+                                db,
+                                auth,
+                                sku["id"].as_str().unwrap_or_default(),
+                                w["id"].as_str().unwrap_or_default(),
+                                Qty::from_units(opening),
+                                "期初库存",
+                            )?;
+                        }
+                    }
+                }
+                Ok(json!({"product": prod, "sku": sku, "code": code}))
+            }
+            "record_payment" => self.record_payment_inner(db, auth, payload),
+            "sync_books" => {
+                // Human confirmed: mark payment synced to the books. The books
+                // side records the accounting entry; we only track the state.
+                if let Some(pid) = payload["paymentId"].as_str() {
+                    db.execute(
+                        "UPDATE payments SET sync_status='synced' WHERE id=? AND tenant_id=?",
+                        params![pid, auth.tenant_id],
+                    )?;
+                }
+                self.audit(
+                    db,
+                    &auth.tenant_id,
+                    &auth.actor,
+                    "books.sync",
+                    "payment",
+                    payload["paymentId"].as_str().unwrap_or_default(),
+                    Some(&json!({"externalRef": payload["externalRef"]})),
+                );
+                Ok(json!({"synced": true, "externalRef": payload["externalRef"]}))
+            }
             other => err(400, format!("unknown proposal type: {other}")),
         }
+    }
+
+    // ---------- payments / receivables / reminders / books link ----------
+    fn order_money_inner(&self, db: &Connection, auth: &Auth, oid: &str) -> R<(i64, i64)> {
+        let total: i64 = db.query_row(
+            "SELECT COALESCE(SUM(qty_milli*COALESCE(unit_price_cents,0)/1000),0) FROM order_lines WHERE order_id=? AND tenant_id=?",
+            params![oid, auth.tenant_id], |r| r.get(0))?;
+        let paid: i64 = db.query_row(
+            "SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE order_id=? AND tenant_id=?",
+            params![oid, auth.tenant_id],
+            |r| r.get(0),
+        )?;
+        Ok((total, paid))
+    }
+    fn decorate_order(&self, db: &Connection, auth: &Auth, mut o: Value) -> R<Value> {
+        let oid = o["id"].as_str().unwrap_or_default().to_string();
+        let (total, paid) = self.order_money_inner(db, auth, &oid)?;
+        o["total_cents"] = json!(total);
+        o["paid_cents"] = json!(paid);
+        o["due_cents"] = json!(total - paid);
+        o["total"] = json!(Money(total).dollars());
+        o["paid"] = json!(Money(paid).dollars());
+        o["due"] = json!(Money(total - paid).dollars());
+        if let Some(pid) = o["partner_id"].as_str() {
+            if let Ok(Some(p)) = self.one(
+                db,
+                "SELECT name FROM partners WHERE id=? AND tenant_id=?",
+                &[&pid, &auth.tenant_id],
+            ) {
+                o["partner_name"] = p["name"].clone();
+            }
+        }
+        Ok(o)
+    }
+    pub fn record_payment(&self, auth: &Auth, input: &Value) -> R<Value> {
+        self.store
+            .write(|db| self.record_payment_inner(db, auth, input))
+    }
+    fn record_payment_inner(&self, db: &Connection, auth: &Auth, input: &Value) -> R<Value> {
+        let oid = input["orderId"].as_str().unwrap_or_default();
+        let order = self.get_order_inner(db, auth, oid)?;
+        let amount = input["amount"]
+            .as_f64()
+            .map(Money::from_dollars)
+            .ok_or_else(|| CoreError(400, "amount required".into()))?;
+        if amount.0 <= 0 {
+            return err(400, "amount must be positive");
+        }
+        let (total, paid) = self.order_money_inner(db, auth, oid)?;
+        if total > 0 && paid + amount.0 > total {
+            return err(
+                409,
+                format!(
+                    "payment exceeds amount due ({})",
+                    Money(total - paid).dollars()
+                ),
+            );
+        }
+        let connected = self.setting_inner(db, auth, "books_connected")?.as_deref() == Some("1");
+        let pid = id();
+        let ext = input["externalRef"]
+            .as_str()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("obs-pay-{pid}"));
+        db.execute(
+            "INSERT INTO payments VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                pid,
+                auth.tenant_id,
+                oid,
+                order["partner_id"].as_str(),
+                amount.0,
+                input["method"].as_str(),
+                input["note"].as_str(),
+                ext,
+                if connected {
+                    "pending_sync"
+                } else {
+                    "not_connected"
+                },
+                auth.actor,
+                now()
+            ],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "payment.record",
+            "order",
+            oid,
+            Some(&json!({"amountCents": amount.0, "externalRef": ext})),
+        );
+        // Books sync is a proposal: human confirms before anything is sent.
+        let mut proposal_id = Value::Null;
+        if connected {
+            let prop = self.create_proposal_inner(
+                db,
+                auth,
+                "sync_books",
+                &json!({
+                "paymentId": pid, "externalRef": ext, "orderId": oid,
+                "partnerId": order["partner_id"], "amount": amount.dollars(),
+                "method": input["method"], "kind": "payment_received"}),
+                None,
+            )?;
+            proposal_id = prop["id"].clone();
+        }
+        let fresh = self.get_order_inner(db, auth, oid)?;
+        Ok(
+            json!({"id": pid, "orderId": oid, "amount": amount.dollars(),
+            "externalRef": ext, "syncStatus": if connected {"pending_sync"} else {"not_connected"},
+            "syncProposalId": proposal_id, "order": self.decorate_order(db, auth, fresh)?}),
+        )
+    }
+    pub fn list_payments(&self, auth: &Auth, order_id: Option<&str>) -> R<Vec<Value>> {
+        self.store.read(|db| self.all(db,
+            "SELECT * FROM payments WHERE tenant_id=? AND (? IS NULL OR order_id=?) ORDER BY created_at DESC, rowid DESC",
+            &[&auth.tenant_id, &order_id, &order_id]))
+    }
+    /// Who owes money and who still has goods unshipped, per partner.
+    pub fn receivables(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            let orders = self.list_orders_inner(db, auth, None, None)?;
+            let mut by: std::collections::BTreeMap<String, Value> = Default::default();
+            for o in orders {
+                if o["status"].as_str() == Some("cancelled") {
+                    continue;
+                }
+                let o = self.decorate_order(db, auth, o)?;
+                let due = o["due_cents"].as_i64().unwrap_or(0);
+                let unshipped = matches!(o["status"].as_str(), Some("draft") | Some("confirmed"));
+                if due <= 0 && !unshipped {
+                    continue;
+                }
+                let key = o["partner_id"].as_str().unwrap_or("").to_string();
+                let e = by.entry(key).or_insert_with(|| {
+                    json!({
+                    "partner_id": o["partner_id"], "partner_name": o["partner_name"],
+                    "due_cents": 0, "due": 0.0, "unshipped_orders": 0, "orders": []})
+                });
+                e["due_cents"] = json!(e["due_cents"].as_i64().unwrap_or(0) + due.max(0));
+                if unshipped {
+                    e["unshipped_orders"] = json!(e["unshipped_orders"].as_i64().unwrap_or(0) + 1);
+                }
+                if let Some(a) = e["orders"].as_array_mut() {
+                    a.push(json!({
+                    "id": o["id"], "status": o["status"], "type": o["type"],
+                    "total": o["total"], "paid": o["paid"], "due": o["due"],
+                    "created_at": o["created_at"]}));
+                }
+            }
+            let mut out: Vec<Value> = by.into_values().collect();
+            for e in &mut out {
+                e["due"] = json!(Money(e["due_cents"].as_i64().unwrap_or(0)).dollars());
+            }
+            out.sort_by_key(|e| -e["due_cents"].as_i64().unwrap_or(0));
+            Ok(out)
+        })
+    }
+    /// Proactive reminders, most urgent first: ship, collect, restock, overstock.
+    pub fn reminders(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            let mut out: Vec<Value> = Vec::new();
+            for o in self.list_orders_inner(db, auth, None, Some("confirmed"))? {
+                let o = self.decorate_order(db, auth, o)?;
+                out.push(json!({"kind": "ship", "priority": 1, "orderId": o["id"],
+                    "title": format!("待发货：{}", o["partner_name"].as_str().unwrap_or("客户订单")),
+                    "detail": "订单已确认，尚未发货。", "action": "ship"}));
+            }
+            for r in self.receivables_inner(db, auth)? {
+                let due = r["due_cents"].as_i64().unwrap_or(0);
+                if due > 0 {
+                    out.push(json!({"kind": "collect", "priority": 2,
+                        "partnerId": r["partner_id"],
+                        "title": format!("待收款：{} 欠 {}", r["partner_name"].as_str().unwrap_or("客户"), Money(due).dollars()),
+                        "detail": "发货后尚未收清，可登记收款。", "action": "collect", "due": Money(due).dollars()}));
+                }
+            }
+            for a in self.alerts_inner(db, auth, 90)? {
+                let (kind, pri) = match a["type"].as_str() {
+                    Some("out_of_stock") => ("out_of_stock", 3),
+                    Some("low_stock") => ("low_stock", 3),
+                    Some("overstock") => ("overstock", 4),
+                    _ => continue,
+                };
+                out.push(json!({"kind": kind, "priority": pri, "code": a["code"],
+                    "title": format!("{}：{}", if kind == "overstock" { "库存积压" } else if kind == "out_of_stock" { "已经断货" } else { "库存偏低" }, a["code"].as_str().unwrap_or("")),
+                    "detail": format!("在库 {}，现在能卖 {}。", a["on_hand"], a["available"]),
+                    "action": "restock"}));
+            }
+            out.sort_by_key(|r| r["priority"].as_i64().unwrap_or(9));
+            Ok(out)
+        })
+    }
+    fn receivables_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
+        // same computation as receivables(), inside an open read
+        let orders = self.list_orders_inner(db, auth, None, None)?;
+        let mut by: std::collections::BTreeMap<String, Value> = Default::default();
+        for o in orders {
+            if o["status"].as_str() == Some("cancelled") {
+                continue;
+            }
+            if !matches!(o["status"].as_str(), Some("shipped") | Some("received")) {
+                continue;
+            }
+            let o = self.decorate_order(db, auth, o)?;
+            let due = o["due_cents"].as_i64().unwrap_or(0);
+            if due <= 0 {
+                continue;
+            }
+            let key = o["partner_id"].as_str().unwrap_or("").to_string();
+            let e = by.entry(key).or_insert_with(|| {
+                json!({
+                "partner_id": o["partner_id"], "partner_name": o["partner_name"], "due_cents": 0})
+            });
+            e["due_cents"] = json!(e["due_cents"].as_i64().unwrap_or(0) + due);
+        }
+        Ok(by.into_values().collect())
+    }
+    fn setting_inner(&self, db: &Connection, auth: &Auth, key: &str) -> R<Option<String>> {
+        let row = self.one(
+            db,
+            "SELECT value FROM tenant_settings WHERE tenant_id=? AND key=?",
+            &[&auth.tenant_id, &key],
+        )?;
+        Ok(row.and_then(|r| r["value"].as_str().map(|s| s.to_string())))
+    }
+    pub fn books_status(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            let connected =
+                self.setting_inner(db, auth, "books_connected")?.as_deref() == Some("1");
+            let pending: i64 = db.query_row(
+                "SELECT COUNT(*) FROM payments WHERE tenant_id=? AND sync_status='pending_sync'",
+                params![auth.tenant_id],
+                |r| r.get(0),
+            )?;
+            let synced: i64 = db.query_row(
+                "SELECT COUNT(*) FROM payments WHERE tenant_id=? AND sync_status='synced'",
+                params![auth.tenant_id],
+                |r| r.get(0),
+            )?;
+            Ok(
+                json!({"connected": connected, "pendingSync": pending, "synced": synced,
+                "booksName": self.setting_inner(db, auth, "books_name")?}),
+            )
+        })
+    }
+    pub fn set_books_link(&self, auth: &Auth, connected: bool, name: Option<&str>) -> R<Value> {
+        self.store.write(|db| {
+            for (k, v) in [("books_connected", if connected { "1" } else { "0" }),
+                           ("books_name", name.unwrap_or("OpenBizBooks"))] {
+                db.execute("INSERT INTO tenant_settings VALUES (?,?,?) ON CONFLICT(tenant_id,key) DO UPDATE SET value=excluded.value",
+                    params![auth.tenant_id, k, v])?;
+            }
+            self.audit(db, &auth.tenant_id, &auth.actor, "books.link", "tenant", &auth.tenant_id,
+                Some(&json!({"connected": connected})));
+            Ok(json!({"connected": connected}))
+        })
     }
 
     pub fn audit_log(&self, auth: &Auth, limit: i64) -> R<Vec<Value>> {
@@ -2145,7 +2503,7 @@ impl<S: Store> Core<S> {
             "priceLists": dump("price_lists")?, "priceItems": dump("price_items")?,
             "orders": dump("orders")?, "orderLines": dump("order_lines")?,
             "movements": dump("movements")?, "proposals": dump("proposals")?,
-            "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
+            "payments": dump("payments")?, "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
         }))
     }
 }

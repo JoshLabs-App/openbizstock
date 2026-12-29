@@ -110,6 +110,17 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
     ON proposals(tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_mov_tenant_sku ON movements(tenant_id, sku_id, warehouse_id);
   CREATE INDEX IF NOT EXISTS idx_orders_tenant ON orders(tenant_id, status);
+  -- Business fact: money received against an order (accounting stays in the books).
+  CREATE TABLE IF NOT EXISTS payments (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, order_id TEXT NOT NULL,
+    partner_id TEXT, amount_cents INTEGER NOT NULL, method TEXT, note TEXT,
+    external_ref TEXT, sync_status TEXT NOT NULL DEFAULT 'not_connected',
+    actor TEXT, created_at TEXT NOT NULL);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_ext
+    ON payments(tenant_id, external_ref) WHERE external_ref IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS tenant_settings (
+    tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT,
+    PRIMARY KEY (tenant_id, key));
 "#,
     )
 }

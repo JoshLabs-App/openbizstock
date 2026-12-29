@@ -101,8 +101,34 @@
  ul{margin:8px 0;padding-left:20px;line-height:1.7}
  ol{line-height:1.8}
  .num,td,th,input,select,textarea,button{font-variant-numeric:tabular-nums}
+ /* AI 助手 */
+ .ai-card{background:linear-gradient(135deg,var(--deep),var(--brand));color:#fff;border-radius:8px;padding:16px;margin-bottom:12px}
+ .ai-card h3{margin:0 0 4px;font-size:18px}
+ .ai-card .muted{color:rgba(255,255,255,.82)}
+ .ai-in{display:flex;gap:8px;margin-top:12px}
+ .ai-in input{flex:1;margin:0;background:#fff}
+ .ai-in button{flex:none;background:#fff;color:var(--deep);font-weight:700}
+ .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+ .chips button{min-height:36px;padding:6px 12px;font-size:13px;background:rgba(255,255,255,.18);color:#fff;border-radius:99px}
+ header .ai-btn{margin-left:auto;background:#fff;color:var(--deep);min-height:36px;padding:6px 14px;border-radius:99px;font-weight:700;font-size:14px}
+ header .dot{margin-left:8px}
+ .sheet{position:fixed;inset:0;z-index:20;background:rgba(20,16,40,.45);display:none}
+ .sheet.on{display:block}
+ .sheet .box{position:absolute;left:0;right:0;bottom:0;top:8%;background:var(--bg);border-radius:16px 16px 0 0;
+  max-width:760px;margin:0 auto;display:flex;flex-direction:column}
+ .sheet .hd{display:flex;align-items:center;padding:14px 16px;background:var(--brand);color:#fff;border-radius:16px 16px 0 0}
+ .sheet .hd b{font-size:17px}.sheet .hd button{margin-left:auto;background:none;min-height:36px;padding:6px 10px}
+ .msgs{flex:1;overflow-y:auto;padding:12px}
+ .msg{max-width:88%;padding:10px 14px;border-radius:14px;margin:0 0 10px;line-height:1.55;background:#fff;white-space:pre-wrap}
+ .msg.me{margin-left:auto;background:var(--brand);color:#fff}
+ .msg .btnrow button{flex:1}
+ .sheet .ft{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+ .sheet .ft input{flex:1;margin:0}
+ .sheet .ft button{flex:none}
+ .money{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:800}
+ .hide{display:none}
 </style></head><body>
-<header><b>OpenBizStock</b><span>OPEN 进销存</span><span class="dot" id="conn"></span></header>
+<header><b>OpenBizStock</b><span>OPEN 进销存</span><button class="ai-btn" onclick="openAI()">问 AI</button><span class="dot" id="conn"></span></header>
 <main>
  <!-- AI 开通：第一次打开先提问 -->
  <section class="page" id="page-onboard">
@@ -114,6 +140,18 @@
 
  <!-- 今天 / 总览 -->
  <section class="page" id="page-today">
+  <div class="ai-card"><h3>AI 助手 · 替您管货</h3>
+   <div class="muted">直接说要办的事：查库存、新建货品和客户、下单、登记收款。AI 先起草，经您确认后生效。</div>
+   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户老王；收老王 500 元" onkeydown="if(event.key==='Enter')quickAI()">
+   <button onclick="quickAI()">发送</button></div>
+   <div class="chips">
+    <button onclick="askAI('谁还欠我钱')">谁还欠我钱</button>
+    <button onclick="askAI('哪些货快断货了')">哪些货快断货了</button>
+    <button onclick="openAI('新建货品')">新建货品</button>
+    <button onclick="openAI('新建客户')">新建客户</button>
+    <button onclick="openAI('登记收款')">登记收款</button>
+   </div></div>
+  <div class="card" id="rem-card"><h3>AI 提醒 · 今天要办</h3><div id="reminders" class="muted">打开中…</div></div>
   <div class="hero"><div class="lab">还能答应多少（客户问能不能下单，看这个数）</div>
    <div class="big" id="hero-num">–<small> 件</small></div>
    <div class="sub" id="hero-sub">打开中…</div></div>
@@ -126,13 +164,33 @@
  <!-- 商品 -->
  <section class="page" id="page-items">
   <div class="card" style="padding:12px"><input id="q" placeholder="找商品：输入名字或编码" oninput="renderItems()" style="margin:0"></div>
+  <div class="btnrow" style="margin:0 0 12px"><button onclick="toggle('item-form')">新建货品</button>
+  <button class="ghost" onclick="openAI('新建货品')">让 AI 新建</button></div>
+  <div class="card hide" id="item-form"><h3>新建货品</h3>
+   <input id="it-name" placeholder="货品名称（必填）">
+   <div style="display:flex;gap:10px"><input id="it-code" placeholder="编码（可不填，自动生成）" style="flex:1">
+   <input id="it-price" type="number" inputmode="decimal" placeholder="售价" style="flex:1"></div>
+   <div style="display:flex;gap:10px"><input id="it-open" type="number" inputmode="numeric" placeholder="期初库存件数" style="flex:1">
+   <input id="it-reorder" type="number" inputmode="numeric" placeholder="低于多少提醒补货" style="flex:1"></div>
+   <button style="width:100%" onclick="createItem()">保存货品</button><div id="it-msg" class="muted"></div></div>
   <div class="rows" id="item-rows"></div>
   <p class="muted" style="margin:0 4px">右边紫色块 = 还能答应多少：在库的，减去已被订单留住的，再加上路上快到的。</p>
  </section>
 
  <!-- 订单 -->
  <section class="page" id="page-orders">
+  <div class="btnrow" style="margin:0 0 12px"><button onclick="toggle('order-form')">新建订单</button>
+  <button class="ghost" onclick="openAI('新建订单')">让 AI 建单</button></div>
+  <div class="card hide" id="order-form"><h3>新建客户订单</h3>
+   <select id="od-partner"></select><select id="od-sku"></select>
+   <div style="display:flex;gap:10px"><input id="od-qty" type="number" inputmode="numeric" placeholder="数量" style="flex:1">
+   <input id="od-price" type="number" inputmode="decimal" placeholder="单价（可不填，用价格表）" style="flex:1"></div>
+   <button style="width:100%" onclick="createOrder()">保存订单（草稿）</button><div id="od-msg" class="muted"></div></div>
+  <div class="sec">订单</div>
   <div class="rows" id="order-rows"></div>
+  <div class="sec">欠款清单 · 谁还欠钱、谁的货还没发</div>
+  <div class="rows" id="due-rows"></div>
+  <p class="muted" style="margin:0 4px">登记收款在订单右侧点「收款」。这里记的是业务事实；连接账本后，收款可同步到 OpenBizBooks 记账，经您确认后同步，不会重复记账。</p>
  </section>
 
  <!-- 出入库 -->
@@ -161,14 +219,36 @@
    <input id="key" type="password" placeholder="粘贴钥匙">
    <button style="width:100%" onclick="saveKey()">打开我的库存</button>
    <div id="msg" class="muted"></div></div>
+  <div class="sec">客户与供应商</div>
+  <div class="btnrow" style="margin:0 0 12px"><button onclick="toggle('partner-form')">新建客户 / 供应商</button>
+  <button class="ghost" onclick="openAI('新建客户')">让 AI 新建</button></div>
+  <div class="card hide" id="partner-form"><h3>新建客户 / 供应商</h3>
+   <input id="pt-name" placeholder="名称（必填）">
+   <select id="pt-role"><option value="customer">客户</option><option value="supplier">供应商</option><option value="dealer">经销商</option></select>
+   <div style="display:flex;gap:10px"><input id="pt-phone" placeholder="电话（可不填）" style="flex:1">
+   <input id="pt-email" placeholder="邮箱（可不填）" style="flex:1"></div>
+   <button style="width:100%" onclick="createPartner()">保存</button><div id="pt-msg" class="muted"></div></div>
+  <div class="rows" id="partner-rows"></div>
+  <div class="card" id="books-card"><h3>与账本联动 · OpenBizBooks</h3>
+   <div id="books-status" class="muted">打开中…</div>
+   <div class="btnrow"><button class="ghost" id="books-btn" onclick="toggleBooks()">连接账本</button></div>
+   <p class="muted">连接后：登记收款会生成同步建议，经您确认后同步到账本记账；欠款与未发货可一起查。未连接时，进销存照常独立使用。</p></div>
   <div class="card"><h3>让我们为你专门配置 · US$199</h3>
    <p class="muted">真人跟进、按你的行业配好、协助完成第一笔订单。配不好全额退，199 可抵扣以后付费版。自己配置永远免费。</p>
    <button class="ghost" style="width:100%" onclick="goOnboard()">看两种开通方式</button></div>
   <div class="sec">同系列收费软件</div>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.10 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.12 · 数据在你自己机器上</p>
  </section>
 </main>
+
+<div class="sheet" id="ai-sheet"><div class="box">
+ <div class="hd"><b>AI 助手</b><span style="opacity:.8;font-size:12px;margin-left:8px">起草后经您确认生效</span>
+ <button onclick="closeAI()">关闭</button></div>
+ <div class="msgs" id="ai-msgs"></div>
+ <div class="ft"><input id="ai-input" placeholder="说要办的事，例如：给老王下单 4 件柜体"
+  onkeydown="if(event.key==='Enter')sendAI()"><button onclick="sendAI()">发送</button></div>
+</div></div>
 
 <nav><div class="in">
  <button data-p="today" onclick="go('today')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>今天</button>
@@ -182,7 +262,7 @@
 const $=id=>document.getElementById(id);
 let key=new URLSearchParams(location.hash.slice(1)).get('key')||localStorage.getItem('obs_key')||'';
 $('key').value=key;
-let DATA={stock:[],orders:[],props:[],alerts:[],moves:[],skus:[]};
+let DATA={stock:[],orders:[],props:[],alerts:[],moves:[],skus:[],partners:[],receivables:[],reminders:[],books:{}};
 async function api(path,method='GET',body){
   const r=await fetch(path,{method,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined});
@@ -197,9 +277,9 @@ function go(p){
   window.scrollTo(0,0);
 }
 function goOnboard(){ go('onboard'); obChoice(); }
-const NAMES={sale:'客户订单',purchase:'进货单',dealer_order:'经销商订单',return:'退货单',transfer:'调拨单',count:'盘点单',
+const NAMES={sales:'客户订单',purchase:'进货单',dealer_order:'经销商订单',return:'退货单',transfer:'调拨单',count:'盘点单',
  draft:'草稿',confirmed:'已确认',shipped:'已发货',received:'已收货',cancelled:'已取消',pending:'等你确认',
- adjust_stock:'调库存建议',create_order:'建单建议',low_stock:'快断货了',out_of_stock:'断货了',overstock:'压货太多',slow_moving:'卖得慢'};
+ adjust_stock:'调库存建议',create_order:'建单建议',create_partner:'新建客户/供应商建议',create_item:'新建货品建议',record_payment:'登记收款建议',sync_books:'同步到账本建议',low_stock:'快断货了',out_of_stock:'断货了',overstock:'压货太多',slow_moving:'卖得慢'};
 const nm=t=>NAMES[t]||t;
 const fmt=n=>Number(n||0).toLocaleString('en-US');
 const day=s=>String(s||'').slice(0,10);
@@ -211,10 +291,11 @@ function row(t1,t2,right,onclick){
 async function refresh(){
   if(!key){ go('onboard'); obChoice(); return; }
   try{
-    const [stock,orders,props,alerts,moves,skus]=await Promise.all([
+    const [stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books]=await Promise.all([
       api('/api/stock'),api('/api/orders'),api('/api/proposals?status=pending'),
-      api('/api/alerts'),api('/api/movements'),api('/api/skus')]);
-    DATA={stock,orders,props,alerts,moves,skus};
+      api('/api/alerts'),api('/api/movements'),api('/api/skus'),
+      api('/api/partners'),api('/api/receivables'),api('/api/reminders'),api('/api/books/status')]);
+    DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books};
     $('conn').textContent='已打开';
     renderAll();
   }catch(e){ $('conn').textContent='没打开'; $('hero-sub').innerHTML='<span class="err">'+e.message+'</span>'; }
@@ -238,7 +319,7 @@ function renderAll(){
     row(nm(r.type)+' · '+(r.code||''),'在库 '+fmt(r.on_hand)+' · 现在能卖 '+fmt(r.available),
       blk(r.available,'能卖',r.type==='out_of_stock'?'red':r.type==='low_stock'?'orange':'gray'),"go('items')")).join('')
     :'<div class="empty">没有断货和压货提醒</div>';
-  renderItems(); renderOrders(); renderMoves();
+  renderItems(); renderOrders(); renderMoves(); renderPartners(); renderDue(); renderReminders(); renderBooks();
 }
 function renderItems(){
   const q=($('q').value||'').toLowerCase();
@@ -254,9 +335,10 @@ function renderItems(){
 function renderOrders(){
   $('order-rows').innerHTML=DATA.orders.length?DATA.orders.map(o=>{
     const act=o.status==='draft'?'<button class="sm" onclick="orderAct(\''+o.id+'\',\'confirm\')">确认订单</button>'
-      :o.status==='confirmed'?'<button class="sm" onclick="orderAct(\''+o.id+'\',\'ship\')">发货</button>':'';
-    return row(nm(o.type)+' · '+nm(o.status),
-      day(o.created_at)+(o.shortage_note?' · <span class="err">'+o.shortage_note+'</span>':''),
+      :o.status==='confirmed'?'<button class="sm" onclick="orderAct(\''+o.id+'\',\'ship\')">发货</button>'
+      :(o.due>0?'<button class="sm" onclick="payOrder(\''+o.id+'\','+o.due+')">收款</button>':'');
+    return row((o.partner_name||nm(o.type))+' · '+nm(o.status),
+      day(o.created_at)+' · 总额 '+money(o.total)+' · 已收 '+money(o.paid)+(o.due>0?' · <span class="err">还欠 '+money(o.due)+'</span>':' · 已收清')+(o.shortage_note?' · <span class="err">'+o.shortage_note+'</span>':''),
       act||blk('','', 'gray').replace('>0<','><'));
   }).join(''):'<div class="empty">还没有订单。让 Muse 建议建单，或在 CabinetX 下单。</div>';
 }
@@ -274,6 +356,10 @@ function renderMoves(){
 function propSummary(r){
   const p=r.payload||{};
   if(r.type==='adjust_stock') return '库存 '+(p.delta>0?'加 ':'减 ')+Math.abs(p.delta||0)+' 件'+(p.reason?'（'+p.reason+'）':'');
+  if(r.type==='create_partner') return '新建「'+(p.name||'')+'」';
+  if(r.type==='create_item') return '新建货品「'+(p.name||'')+'」'+(p.price?'，售价 '+money(p.price):'');
+  if(r.type==='record_payment') return '登记收款 '+money(p.amount||0);
+  if(r.type==='sync_books') return '收款 '+money(p.amount||0)+' 同步到账本记账（不重复记账）';
   if(p.lines) return '共 '+p.lines.length+' 行商品';
   return '确认前可先核对订单与库存';
 }
@@ -410,6 +496,248 @@ function fallbackCopy(t,done){
   ta.select();try{document.execCommand('copy');done();}catch(e){const m=$('copy-msg'); if(m)m.textContent='复制没成功，请长按手动复制';}
   ta.remove();
 }
+
+// ---- 手动新建：货品 / 伙伴 / 订单 / 收款（AI 失败与离线时的退路）----
+function toggle(id){ $(id).classList.toggle('hide'); }
+const money=n=>'$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+async function createItem(){
+  const name=$('it-name').value.trim();
+  if(!name){ $('it-msg').innerHTML='<span class="err">先填货品名称。</span>'; return; }
+  try{
+    const prod=await api('/api/products','POST',{name});
+    const code=$('it-code').value.trim()||('ITEM-'+Date.now().toString(36).toUpperCase());
+    const sku=await api('/api/skus','POST',{productId:prod.id,code,
+      reorderPoint:Number($('it-reorder').value||0)});
+    const price=Number($('it-price').value||0);
+    if(price>0){
+      let listId=(window._priceListId)||null;
+      if(!listId){ const l=await api('/api/price-lists','POST',{name:'价格表',currency:'USD'}); listId=l.id; window._priceListId=listId; }
+      await api('/api/price-lists/'+listId+'/items','POST',{skuId:sku.id,price});
+    }
+    const open=Number($('it-open').value||0);
+    if(open!==0&&DATA.stock[0]) await api('/api/stock/adjust','POST',
+      {skuId:sku.id,warehouseId:DATA.stock[0].warehouse_id,delta:open,reason:'期初库存'});
+    $('it-msg').textContent='已保存：'+name+'（'+code+'）';
+    $('it-name').value=$('it-code').value=$('it-price').value=$('it-open').value='';
+    refresh();
+  }catch(e){ $('it-msg').innerHTML='<span class="err">没保存：'+e.message+'</span>'; }
+}
+async function createPartner(){
+  const name=$('pt-name').value.trim();
+  if(!name){ $('pt-msg').innerHTML='<span class="err">先填名称。</span>'; return; }
+  try{
+    await api('/api/partners','POST',{name,roles:[$('pt-role').value],
+      phone:$('pt-phone').value.trim()||undefined,email:$('pt-email').value.trim()||undefined});
+    $('pt-msg').textContent='已保存：'+name; $('pt-name').value='';
+    refresh();
+  }catch(e){ $('pt-msg').innerHTML='<span class="err">没保存：'+e.message+'</span>'; }
+}
+async function createOrder(){
+  const qty=Number($('od-qty').value||0);
+  if(!qty){ $('od-msg').innerHTML='<span class="err">先填数量。</span>'; return; }
+  try{
+    const line={skuId:$('od-sku').value,qty};
+    const price=Number($('od-price').value||0); if(price>0) line.unitPrice=price;
+    await api('/api/orders','POST',{type:'sales',partnerId:$('od-partner').value||undefined,
+      warehouseId:DATA.stock[0]&&DATA.stock[0].warehouse_id,lines:[line]});
+    $('od-msg').textContent='订单已保存为草稿，确认后留住库存。'; refresh();
+  }catch(e){ $('od-msg').innerHTML='<span class="err">没保存：'+e.message+'</span>'; }
+}
+async function payOrder(id,due){
+  const v=prompt('登记收款：还欠 '+money(due)+'，这次收多少？',due);
+  if(v===null) return;
+  const amount=Number(v);
+  if(!amount||amount<=0){ alert('金额不对，请填大于 0 的数字。'); return; }
+  try{
+    const r=await api('/api/payments','POST',{orderId:id,amount,method:'登记收款'});
+    alert(r.syncProposalId?'收款已登记。账本同步建议已生成，在「今天」确认后同步到账本。'
+      :'收款已登记，还欠 '+money(r.order.due)+'。');
+    refresh();
+  }catch(e){ alert('没记上：'+e.message); }
+}
+async function toggleBooks(){
+  const connected=!(DATA.books&&DATA.books.connected);
+  try{ await api('/api/books/status','POST',{connected,name:'OpenBizBooks'}); refresh(); }
+  catch(e){ alert('操作没成功：'+e.message); }
+}
+function renderPartners(){
+  const ROLE={customer:'客户',supplier:'供应商',dealer:'经销商'};
+  $('partner-rows').innerHTML=DATA.partners.length?DATA.partners.map(p=>{
+    const due=(DATA.receivables.find(r=>r.partner_id===p.id)||{}).due||0;
+    return row(p.name,(p.roles||[]).map(r=>ROLE[r]||r).join('、')+(p.phone?' · '+p.phone:''),
+      due>0?blk(money(due),'欠款','red'):blk('','', 'gray').replace('>0<','><'));
+  }).join(''):'<div class="empty">还没有客户和供应商。点上面新建，或让 AI 新建。</div>';
+  $('od-partner').innerHTML='<option value="">选择客户（可不选）</option>'+
+    DATA.partners.map(p=>'<option value="'+p.id+'">'+p.name+'</option>').join('');
+  $('od-sku').innerHTML=DATA.skus.map(s=>'<option value="'+s.id+'">'+(s.product_name||s.code)+'（'+s.code+'）</option>').join('');
+}
+function renderDue(){
+  $('due-rows').innerHTML=DATA.receivables.length?DATA.receivables.map(r=>
+    row(r.partner_name||'未指定客户','还欠 '+money(r.due)+' · 未发货订单 '+r.unshipped_orders+' 单',
+      blk(money(r.due),'欠款',r.due>0?'red':'gray'))).join('')
+    :'<div class="empty">没有欠款，账都收清了</div>';
+}
+function renderReminders(){
+  const top=DATA.reminders.slice(0,3), rest=DATA.reminders.length-top.length;
+  $('reminders').innerHTML=DATA.reminders.length?top.map(r=>
+    '<div class="prop"><div class="t1">'+r.title+'</div><div class="muted">'+r.detail+'</div>'+
+    '<div class="btnrow"><button class="sm" onclick="reminderGo(\''+r.kind+'\')">'+
+    (r.kind==='ship'?'去发货':r.kind==='collect'?'去收款':'去看库存')+'</button></div></div>').join('')
+    +(rest>0?'<p class="muted">还有 '+rest+' 件，在订单和商品页查看。</p>':'')
+    :'<span class="muted">今天没有要催办的事：没有待发货、待收款和断货提醒。</span>';
+}
+function reminderGo(kind){ go(kind==='collect'||kind==='ship'?'orders':'items'); }
+function renderBooks(){
+  const b=DATA.books||{};
+  $('books-status').innerHTML=b.connected
+    ?'已连接账本 OpenBizBooks。待同步收款 '+(b.pendingSync||0)+' 笔，已同步 '+(b.synced||0)+' 笔。同步建议在「今天」确认。'
+    :'尚未连接账本。连接后收款可同步记账，欠款与未发货一起查。';
+  $('books-btn').textContent=b.connected?'断开账本连接':'连接账本';
+}
+
+// ---- 内置 AI 助手：云端理解（官网免费额度）+ 本地快速指令兜底，执行一律提议确认 ----
+function openAI(prefill){
+  $('ai-sheet').classList.add('on');
+  if(!$('ai-msgs').children.length)
+    aiSay('您好，我是内置 AI 助手。直接说要办的事，例如：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 谁还欠我钱\n我先起草，经您确认后生效。也可以连接 Muse 问库存。');
+  if(prefill){ $('ai-input').value=prefill; }
+  setTimeout(()=>$('ai-input').focus(),50);
+}
+function closeAI(){ $('ai-sheet').classList.remove('on'); }
+function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quick').value=''; openAI(); handleAI(t); }
+function askAI(t){ openAI(); handleAI(t); }
+function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; handleAI(t); }
+function aiSay(text,buttons){
+  const d=document.createElement('div'); d.className='msg'; d.textContent=text;
+  if(buttons){ const r=document.createElement('div'); r.className='btnrow';
+    buttons.forEach(b=>{ const btn=document.createElement('button');
+      btn.textContent=b[0]; if(b[2])btn.className='ghost'; btn.onclick=b[1]; r.appendChild(btn); });
+    d.appendChild(r); }
+  $('ai-msgs').appendChild(d); $('ai-msgs').scrollTop=1e9; return d;
+}
+function meSay(text){ const d=document.createElement('div'); d.className='msg me'; d.textContent=text;
+  $('ai-msgs').appendChild(d); $('ai-msgs').scrollTop=1e9; }
+async function handleAI(text){
+  meSay(text);
+  const wait=aiSay('正在理解…');
+  let intent=null;
+  try{ intent=await cloudParse(text); }catch(e){ intent=null; }
+  if(!intent||intent.action==='unknown') intent=localParse(text);
+  wait.remove();
+  await runIntent(intent,text);
+}
+async function cloudParse(text){
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),9000);
+  try{
+    const r=await fetch('https://openbizstock.com/api/ai/parse',{method:'POST',
+      headers:{'Content-Type':'application/json'},signal:ctl.signal,
+      body:JSON.stringify({text,
+        items:DATA.skus.map(s=>({code:s.code,name:s.product_name})),
+        partners:DATA.partners.map(p=>({name:p.name,roles:p.roles}))})});
+    if(!r.ok) return null;
+    const d=await r.json(); return d.intent||null;
+  }finally{ clearTimeout(to); }
+}
+function findPartner(name){
+  if(!name) return null;
+  return DATA.partners.find(p=>p.name===name)||DATA.partners.find(p=>p.name.includes(name)||name.includes(p.name))||null;
+}
+function findSku(ref){
+  if(!ref) return null;
+  const r=String(ref).toLowerCase();
+  return DATA.skus.find(s=>s.code.toLowerCase()===r)
+    ||DATA.skus.find(s=>String(s.product_name||'').toLowerCase().includes(r)||r.includes(String(s.product_name||'').toLowerCase()))
+    ||DATA.skus.find(s=>s.code.toLowerCase().includes(r))||null;
+}
+function localParse(t){
+  const num=(t.match(/(\d+(?:\.\d+)?)/)||[])[1];
+  if(/欠|应收/.test(t)&&!/收.*元|收款/.test(t)) return {action:'query_due'};
+  if(/断货|低库存|补货|提醒/.test(t)) return {action:'query_alerts'};
+  if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
+  let m=t.match(/新建(客户|供应商|经销商)\s*([^\s，,。]+)?/);
+  if(m) return {action:'create_partner',role:m[1]==='供应商'?'supplier':m[1]==='经销商'?'dealer':'customer',name:m[2]||''};
+  m=t.match(/新建货品\s*([^\s，,。]+)?/);
+  if(m){ const price=(t.match(/售价\s*(\d+(?:\.\d+)?)/)||[])[1];
+    const open=(t.match(/库存\s*(\d+(?:\.\d+)?)/)||[])[1];
+    return {action:'create_item',name:m[1]||'',price:price?Number(price):null,openingQty:open?Number(open):null}; }
+  m=t.match(/收\s*([^\s，,。\d]+)?\s*(\d+(?:\.\d+)?)\s*元/);
+  if(m||/登记收款|收款/.test(t)) return {action:'record_payment',partner:m?m[1]:'',amount:m?Number(m[2]):(num?Number(num):null)};
+  m=t.match(/给\s*([^\s，,。]+?)\s*下单\s*(\d+(?:\.\d+)?)\s*件?\s*([^\s，,。]+)?/);
+  if(m) return {action:'create_order',partner:m[1],qty:Number(m[2]),item:m[3]||''};
+  if(/下单|建单|订单/.test(t)) return {action:'create_order',partner:'',qty:num?Number(num):null,item:t};
+  return {action:'unknown'};
+}
+async function proposeAndConfirm(type,payload,summary){
+  try{
+    const p=await api('/api/proposals','POST',{type,payload});
+    aiSay('我起草好了，请确认：\n'+summary,[
+      ['确认执行',async ev=>{ ev.target.disabled=true;
+        try{ await api('/api/proposals/'+p.id+'/approve','POST');
+          aiSay('已生效。'); refresh(); }
+        catch(e){ aiSay('没生效：'+e.message); } }],
+      ['不用了',async ev=>{ ev.target.disabled=true;
+        try{ await api('/api/proposals/'+p.id+'/reject','POST'); }catch(e){}
+        aiSay('已取消，没有改动。'); },1]]);
+  }catch(e){ aiSay('起草没成功：'+e.message+'。也可以用表单手动办理。'); }
+}
+async function runIntent(it,text){
+  if(!it) it={action:'unknown'};
+  switch(it.action){
+    case 'query_due': {
+      if(!DATA.receivables.length){ aiSay('没有欠款，账都收清了。'); break; }
+      aiSay('欠款清单：\n'+DATA.receivables.map(r=>'· '+(r.partner_name||'未指定客户')+
+        ' 欠 '+money(r.due)+'，未发货订单 '+r.unshipped_orders+' 单').join('\n'));
+      break; }
+    case 'query_alerts': {
+      aiSay(DATA.reminders.length?'今天要办：\n'+DATA.reminders.slice(0,5).map(r=>'· '+r.title).join('\n')
+        :'今天没有待发货、待收款和断货提醒。'); break; }
+    case 'query_stock': {
+      const sku=findSku(it.item||text);
+      if(sku){ const r=DATA.stock.find(x=>x.sku_id===sku.id);
+        aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+(r?r.on_hand:0)+
+          '，已被订单留住 '+(r?r.reserved:0)+'，还能答应 '+(r?r.committable:0)+'。'); }
+      else aiSay('库存总览：共 '+DATA.stock.length+' 种货，还能答应 '+
+        DATA.stock.reduce((a,r)=>a+Number(r.committable||0),0)+' 件。说货品名或编码可查单品。');
+      break; }
+    case 'create_partner': {
+      if(!it.name){ aiSay('请告诉我名称，例如：新建客户老王。'); break; }
+      const roleName={customer:'客户',supplier:'供应商',dealer:'经销商'}[it.role||'customer'];
+      await proposeAndConfirm('create_partner',{name:it.name,roles:[it.role||'customer'],
+        phone:it.phone||undefined,email:it.email||undefined},
+        '新建'+roleName+'「'+it.name+'」'); break; }
+    case 'create_item': {
+      if(!it.name){ aiSay('请告诉我货品名称，例如：新建货品铰链，售价 4.5，库存 800。'); break; }
+      await proposeAndConfirm('create_item',{name:it.name,code:it.code||undefined,
+        price:it.price||undefined,openingQty:it.openingQty||undefined},
+        '新建货品「'+it.name+'」'+(it.price?'，售价 '+money(it.price):'')+
+        (it.openingQty?'，期初库存 '+it.openingQty+' 件':'')); break; }
+    case 'create_order': {
+      const partner=findPartner(it.partner);
+      const sku=findSku(it.item);
+      if(!sku){ aiSay('没对上货品。请说清货品名或编码，或先新建货品。'); break; }
+      if(!it.qty){ aiSay('请告诉我数量，例如：给老王下单 4 件 '+sku.code+'。'); break; }
+      await proposeAndConfirm('create_order',{type:'sales',
+        partnerId:partner?partner.id:undefined,
+        warehouseId:DATA.stock[0]&&DATA.stock[0].warehouse_id,
+        lines:[{skuId:sku.id,qty:it.qty,unitPrice:it.price||undefined}]},
+        '新建订单：'+(partner?partner.name+'，':'')+(sku.product_name||sku.code)+' × '+it.qty+
+        '（草稿，确认订单后留住库存）'); break; }
+    case 'record_payment': {
+      const partner=findPartner(it.partner);
+      const cand=DATA.orders.filter(o=>o.due>0&&o.status!=='cancelled'&&o.status!=='draft'
+        &&(!partner||o.partner_id===partner.id));
+      if(!cand.length){ aiSay('没有找到可收款的订单（需先确认订单并有欠款）。在订单页可查看欠款清单。'); break; }
+      if(cand.length>1&&!partner){ aiSay('有多张欠款订单，请说清客户名，或在订单页点「收款」。'); break; }
+      const o=cand[0];
+      const amount=it.amount||o.due;
+      await proposeAndConfirm('record_payment',{orderId:o.id,amount,method:'登记收款'},
+        '登记收款 '+money(amount)+'：'+(o.partner_name||'客户')+'，还欠 '+money(o.due)+'，收后还欠 '+money(Math.max(0,o.due-amount)));
+      break; }
+    default:
+      aiSay('我还没听懂。可以这样说：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 谁还欠我钱\n也可以用各页的表单手动办理。');
+  }
+}
+
 if('scrollRestoration' in history) history.scrollRestoration='manual';
 go(key?'today':'onboard');
 refresh();

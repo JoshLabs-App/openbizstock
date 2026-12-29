@@ -127,6 +127,10 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/cabinet/sync-catalog", post(cabinet_sync_catalog))
         .route("/api/cabinet/sync-dealers", post(cabinet_sync_dealers))
         .route("/api/cabinet/orders", post(cabinet_create_order))
+        .route("/api/payments", get(list_payments).post(record_payment))
+        .route("/api/receivables", get(get_receivables))
+        .route("/api/reminders", get(get_reminders))
+        .route("/api/books/status", get(books_status).post(set_books_link))
         .route("/api/audit", get(list_audit))
         .route("/api/export", get(export_all))
         .route("/api/import/{kind}", post(import_csv))
@@ -788,4 +792,46 @@ pub async fn serve(core: Core<SqliteStore>, port: u16) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
     println!("LISTENING {}:{}", host, listener.local_addr()?.port());
     axum::serve(listener, router(core)).await
+}
+
+async fn list_payments(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Api<Json<Value>> {
+    ok(json!(st.core.list_payments(
+        &auth(&st, &h)?,
+        q.get("orderId").map(|s| s.as_str())
+    )?))
+}
+async fn record_payment(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    created(st.core.record_payment(&a, &b)?)
+}
+async fn get_receivables(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.receivables(&auth(&st, &h)?)?))
+}
+async fn get_reminders(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.reminders(&auth(&st, &h)?)?))
+}
+async fn books_status(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.books_status(&auth(&st, &h)?)?)
+}
+async fn set_books_link(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.set_books_link(
+        &a,
+        b["connected"].as_bool().unwrap_or(false),
+        b["name"].as_str(),
+    )?)
 }

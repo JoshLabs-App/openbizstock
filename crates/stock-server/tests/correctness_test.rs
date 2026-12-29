@@ -451,3 +451,89 @@ fn backup_restore_integrity() {
     assert_eq!(integrity, "ok");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// Payments, receivables, reminders, books-sync proposal, AI proposal types.
+#[test]
+fn payments_receivables_reminders_books() {
+    let (core, auth, wh, sku) = setup();
+    let partner = core
+        .create_partner(&auth, "客户甲", &["customer".into()], &json!({}))
+        .unwrap();
+    let order = core
+        .create_order(
+            &auth,
+            &json!({"type":"sales","partnerId":partner["id"],
+        "warehouseId":wh,"lines":[{"skuId":sku,"qty":4,"unitPrice":50}]}),
+        )
+        .unwrap();
+    assert_eq!(order["total"], json!(200.0));
+    core.confirm_order(&auth, order["id"].as_str().unwrap())
+        .unwrap();
+    // reminder: ship first
+    let rem = core.reminders(&auth).unwrap();
+    assert_eq!(rem[0]["kind"], json!("ship"));
+    core.ship_order(&auth, order["id"].as_str().unwrap(), None)
+        .unwrap();
+    // partial payment, overpay rejected
+    let pay = core
+        .record_payment(
+            &auth,
+            &json!({"orderId":order["id"],"amount":120,"method":"现金"}),
+        )
+        .unwrap();
+    assert_eq!(pay["order"]["due"], json!(80.0));
+    assert!(core
+        .record_payment(&auth, &json!({"orderId":order["id"],"amount":100}))
+        .is_err());
+    let rec = core.receivables(&auth).unwrap();
+    assert_eq!(rec[0]["partner_name"], json!("客户甲"));
+    assert_eq!(rec[0]["due"], json!(80.0));
+    let rem = core.reminders(&auth).unwrap();
+    assert!(rem.iter().any(|r| r["kind"] == json!("collect")));
+    // books link: payment creates sync proposal, approve marks synced
+    core.set_books_link(&auth, true, None).unwrap();
+    let pay2 = core
+        .record_payment(
+            &auth,
+            &json!({"orderId":order["id"],"amount":80,"method":"转账"}),
+        )
+        .unwrap();
+    assert_eq!(pay2["syncStatus"], json!("pending_sync"));
+    let pid = pay2["syncProposalId"].as_str().unwrap().to_string();
+    core.decide_proposal(&auth, &pid, true).unwrap();
+    assert_eq!(core.books_status(&auth).unwrap()["synced"], json!(1));
+    assert_eq!(core.receivables(&auth).unwrap().len(), 0);
+    // AI proposal types: create partner + item only after approval
+    let p1 = core
+        .create_proposal(
+            &auth,
+            "create_partner",
+            &json!({"name":"供应商乙","roles":["supplier"]}),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        core.list_partners(&auth, Some("supplier")).unwrap().len(),
+        0
+    );
+    core.decide_proposal(&auth, p1["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert_eq!(
+        core.list_partners(&auth, Some("supplier")).unwrap().len(),
+        1
+    );
+    let p2 = core
+        .create_proposal(
+            &auth,
+            "create_item",
+            &json!({"name":"新货品","code":"NEW-1","price":9.5,"openingQty":30}),
+            None,
+        )
+        .unwrap();
+    core.decide_proposal(&auth, p2["id"].as_str().unwrap(), true)
+        .unwrap();
+    let s = core.stock(&auth, None, None).unwrap();
+    assert!(s
+        .iter()
+        .any(|r| r["code"] == json!("NEW-1") && r["on_hand"] == json!(30.0)));
+}
