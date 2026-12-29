@@ -678,9 +678,11 @@ async function handleAI(text,box){
   _aiBox=box||'home-msgs';
   meSay(text);
   const wait=aiSay('正在理解…');
-  let intent=null;
-  try{ intent=await cloudParse(text); }catch(e){ intent=null; }
-  if(!intent||intent.action==='unknown') intent=localParse(text);
+  // Deterministic archive-memory commands never depend on cloud parsing
+  let intent=localParse(text);
+  if(!['remember','forget','query_memory','briefing','reminder_pref'].includes(intent.action)){
+    try{ const c=await cloudParse(text); if(c&&c.action&&c.action!=='unknown') intent=c; }catch(e){}
+  }
   wait.remove();
   await runIntent(intent,text);
 }
