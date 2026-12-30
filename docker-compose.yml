@@ -1,0 +1,25 @@
+# OpenBizStock self-hosting example (single Rust binary + one SQLite file).
+#   docker compose up -d --build
+# Admin UI / API: http://localhost:8787   Health: http://localhost:8787/health
+# Demo data:      docker compose run --rm openbizstock seed
+services:
+  openbizstock:
+    build: .
+    # image: ghcr.io/joshlabs-app/openbizstock:latest  # once published, or build locally
+    container_name: openbizstock
+    restart: unless-stopped
+    # ENTRYPOINT is the binary; the default subcommand is `serve`.
+    command: ["serve"]
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: "8787"
+      OBS_DB: /data/openbizstock.db
+      # Set a long random value before first run. Required (header
+      # x-bootstrap-token) to create additional tenants; keep it secret.
+      OBS_BOOTSTRAP_TOKEN: "change-me-to-a-long-random-string"
+    volumes:
+      - openbizstock-data:/data
+
+volumes:
+  openbizstock-data:

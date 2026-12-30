@@ -1,0 +1,12 @@
+.git
+.github
+target
+*.db
+*.db-wal
+*.db-shm
+*.db.pre-restore-*
+.env
+.env.*
+backups
+*.log
+.DS_Store
