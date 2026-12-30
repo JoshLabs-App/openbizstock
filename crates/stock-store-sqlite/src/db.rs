@@ -129,6 +129,28 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
   CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT,
     PRIMARY KEY (tenant_id, key));
+  -- Per-order money segments exactly as charged (Mart inbound slips).
+  -- Sales orders without a row here predate amount retention or were
+  -- created offline; daily closes then use line sums and zero segments.
+  CREATE TABLE IF NOT EXISTS order_amounts (
+    order_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+    subtotal_cents INTEGER NOT NULL, discount_cents INTEGER NOT NULL DEFAULT 0,
+    delivery_fee_cents INTEGER NOT NULL DEFAULT 0,
+    tax_cents INTEGER NOT NULL DEFAULT 0, tip_cents INTEGER NOT NULL DEFAULT 0,
+    total_cents INTEGER NOT NULL, currency TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'mart', created_at TEXT NOT NULL);
+  -- Daily close sheets pushed to OpenBizBooks. One close_no per tenant
+  -- is final once sent; later orders for the same date go into revision
+  -- closes (DC-yyyymmdd-R1, -R2, ...) holding only the incremental orders.
+  CREATE TABLE IF NOT EXISTS daily_closes (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, close_no TEXT NOT NULL,
+    date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+    payload TEXT NOT NULL, order_ids TEXT NOT NULL DEFAULT '[]',
+    books_receipt_id TEXT, last_error TEXT, idempotency_key TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, sent_at TEXT,
+    UNIQUE (tenant_id, close_no));
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_closes_idem
+    ON daily_closes(tenant_id, idempotency_key);
 "#,
     )
 }

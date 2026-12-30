@@ -1262,7 +1262,8 @@ async function handleAI(text,box,opts){
   let intent=localParse(text);
   if(!['remember','forget','query_memory','briefing','reminder_pref',
        'set_reorder','adjust_stock','create_purchase','create_user',
-       'update_profile','setup_integration','confirm_order','receive_order'].includes(intent.action)){
+       'update_profile','setup_integration','setup_books','daily_close_build',
+       'daily_close_send','confirm_order','receive_order'].includes(intent.action)){
     try{ const c=await cloudParse(text);
       if(c&&c.action&&c.action!=='unknown'){
         // Same action from both parsers: merge, cloud wins where it has a
@@ -1316,6 +1317,15 @@ function localParse(t){
   if(/提前提醒|每日汇总|提醒偏好/.test(t)) return {action:'remember',kind:'reminder_pref',subject:'提醒方式',content:t};
   if(/欠|应收/.test(t)&&!/收.*元|收款/.test(t)) return {action:'query_due'};
   // ---- 配置类指令（确定性解析优先，理由见 handleAI 注释）----
+  // 日结单：生成（直接办理并回读）/ 送去记账（提案确认后才真推送）
+  if(/日结/.test(t)){
+    const day=/昨天|昨日/.test(t)?'yesterday':'today';
+    if(/送|寄|推|记账/.test(t)) return {action:'daily_close_send',day};
+    return {action:'daily_close_build',day};
+  }
+  // 对接 OpenBizBooks 账本：给出配置指引/状态（密钥只写不回读，不进对话）
+  if(/(对接|接通|连上|连接).*(books|账本|记账)|books.*(对接|接通|连接)/i.test(t))
+    return {action:'setup_books'};
   // 对接外部系统（OpenBizMart 等网上超市）：开通对接密钥
   if(/(对接|接通|连上|连接).*(mart|网上超市|网店|线上超市|网超)|mart.*(对接|接通)/i.test(t))
     return {action:'setup_integration'};
@@ -1385,13 +1395,14 @@ function localParse(t){
   if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
   return {action:'unknown'};
 }
-async function proposeAndConfirm(type,payload,summary){
+async function proposeAndConfirm(type,payload,summary,afterApprove){
   try{
     const p=await api('/api/proposals','POST',{type,payload});
     aiSay('我起草好了，请确认：\n'+summary,[
       ['确认执行',async ev=>{ ev.target.disabled=true;
-        try{ await api('/api/proposals/'+p.id+'/approve','POST');
-          aiSay('已生效。');
+        try{ const res=await api('/api/proposals/'+p.id+'/approve','POST');
+          if(afterApprove){ await afterApprove(res); }
+          else aiSay('已生效。');
           // 常用客户/货品沉淀到客户档案
           if(type==='create_partner'&&payload.name)
             saveMemory('frequent_partner',payload.name,'常用'+({customer:'客户',supplier:'供应商',dealer:'经销商'}[payload.roles&&payload.roles[0]]||'客户'),'ai').catch(()=>{});
@@ -1410,6 +1421,8 @@ function sessionContextTexts(){
   }catch(e){ return []; }
 }
 function sessCtx(){ const c=curChat(); if(!c) return {}; if(!c.ctx) c.ctx={}; return c.ctx; }
+function dcDate(day){ const d=new Date(); if(day==='yesterday') d.setDate(d.getDate()-1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 async function runIntent(it,text){
   if(!it) it={action:'unknown'};
   // 对话要点沉淀到客户档案，重启后 AI 仍记得上次事项
@@ -1533,6 +1546,49 @@ async function runIntent(it,text){
         aiSay('已添加员工「'+it.name+'」（岗位：'+(it.roleLabel||it.role||'店员')+'）。可在「更多 · 员工与权限」里查看。');
         refresh();
       }catch(e){ aiSay('添加员工没成功：'+e.message); }
+      break; }
+    case 'setup_books': {
+      try{
+        const c=await api('/api/integrations/books');
+        if(c.endpoint&&c.apiKeyConfigured){
+          aiSay('OpenBizBooks 已经对接好了：\n· 账本地址：'+c.endpoint+'\n· 对接密钥：已保存（只写不回读，不会显示在对话里）\n日结单会推送到这个地址记账。如需更换地址或密钥，请在对接设置里重新提交。');
+        }else{
+          aiSay('还没有对接 OpenBizBooks。请把账本的服务地址和对接密钥提交到对接设置（POST /api/integrations/books）：\n· 地址填 OpenBizBooks 的服务地址\n· 密钥只保存、不回读，也不会出现在对话和日结单里\n对接好以后，说「生成今天的日结单」可以汇总，说「把今天的日结送去记账」我会先请您确认再推送。');
+        }
+      }catch(e){ aiSay('查询对接状态没成功：'+e.message); }
+      break; }
+    case 'daily_close_build': case 'daily_close_send': {
+      const date=dcDate(it.day);
+      let close;
+      try{ close=await api('/api/daily-closes','POST',{date}); }
+      catch(e){ aiSay('生成日结单没成功：'+e.message); break; }
+      const p=close.payload||{}, a=p.amounts||{};
+      const summary='日结单 '+p.close_no+'（'+(p.period&&p.period.date)+'）：\n'+
+        '· 商品 '+money((a.goods_subtotal_cents||0)/100)+'，配送费 '+money((a.delivery_fee_cents||0)/100)+
+        '，税额 '+money((a.tax_cents||0)/100)+'，合计 '+money((a.total_cents||0)/100)+'\n'+
+        '· 共 '+(p.order_count||0)+' 单（线上 '+(p.mart_order_count||0)+' 单，其它 '+(p.other_order_count||0)+' 单）'+
+        ((p.notes&&p.notes.length)?'\n· '+p.notes.join('\n· '):'');
+      if(it.action==='daily_close_build'){
+        aiSay(summary+(close.status==='sent'?'\n这张日结单已经送达记账，不会重复生成。':'\n确认无误后，说「把'+(it.day==='yesterday'?'昨天':'今天')+'的日结送去记账」即可推送到 OpenBizBooks。'));
+        refresh(); break;
+      }
+      if(close.status==='sent'){
+        aiSay(summary+'\n这张日结单已经送达 OpenBizBooks（回执 '+(close.books_receipt_id||'—')+'），不用重复推送。');
+        refresh(); break;
+      }
+      await proposeAndConfirm('send_daily_close',{closeNo:p.close_no,date:p.period&&p.period.date},
+        '把日结单送去 OpenBizBooks 记账：\n'+summary,
+        async res=>{
+          const push=res&&res.push;
+          if(push&&push.ok){
+            aiSay(push.duplicate
+              ?'OpenBizBooks 已有这张日结单（重复推送被对方按单号拦下），视为送达成功。回执：'+(push.receipt_id||'—')
+              :'已送达 OpenBizBooks 记账。回执：'+(push.receipt_id||'—'));
+          }else{
+            aiSay('推送没有成功：'+((push&&push.error)||'未知原因')+'\n日结单已标记为失败，可稍后说「把'+(it.day==='yesterday'?'昨天':'今天')+'的日结送去记账」重试。');
+          }
+          refresh();
+        });
       break; }
     case 'setup_integration': {
       try{

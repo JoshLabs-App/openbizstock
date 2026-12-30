@@ -69,6 +69,105 @@ pub fn now_plus_days(days: i64) -> String {
 fn id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
+
+// ---- civil date helpers (Howard Hinnant's algorithms, no chrono dep) ----
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+fn civil_from_days(z0: i64) -> (i64, i64, i64) {
+    let z = z0 + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if mo <= 2 { y + 1 } else { y }, mo, d)
+}
+fn fmt_date(days: i64) -> String {
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+/// Strict YYYY-MM-DD -> days since epoch; rejects rollovers like Feb 30.
+fn parse_date(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let y: i64 = s.get(0..4)?.parse().ok()?;
+    let m: i64 = s.get(5..7)?.parse().ok()?;
+    let d: i64 = s.get(8..10)?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let days = days_from_civil(y, m, d);
+    if fmt_date(days) != s {
+        return None;
+    }
+    Some(days)
+}
+fn iso_epoch_secs(s: &str) -> Option<i64> {
+    let days = parse_date(s.get(0..10)?)?;
+    let (h, mi, sec) = if s.len() >= 19 {
+        (
+            s.get(11..13)?.parse::<i64>().ok()?,
+            s.get(14..16)?.parse::<i64>().ok()?,
+            s.get(17..19)?.parse::<i64>().ok()?,
+        )
+    } else {
+        (0, 0, 0)
+    };
+    Some(days * 86400 + h * 3600 + mi * 60 + sec)
+}
+/// Calendar date of an ISO UTC timestamp in a fixed-offset timezone.
+fn local_date(iso: &str, offset_minutes: i64) -> Option<String> {
+    let secs = iso_epoch_secs(iso)? + offset_minutes * 60;
+    Some(fmt_date(secs.div_euclid(86400)))
+}
+
+/// POST a daily-close payload to OpenBizBooks. Returns (receipt_id,
+/// duplicate) on a confirmed receipt. The API key travels only in the
+/// Authorization header; error strings carry at most a short excerpt of
+/// the response body and never the key.
+fn push_to_books(
+    url: &str,
+    api_key: &str,
+    payload: &Value,
+) -> Result<(Option<String>, bool), String> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post(url)
+        .bearer_auth(api_key)
+        .json(payload)
+        .send()
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let body = resp.text().map_err(|e| e.to_string())?;
+    let excerpt: String = body.chars().take(300).collect();
+    if !status.is_success() {
+        return Err(format!("books responded {status}: {excerpt}"));
+    }
+    let v: Value = serde_json::from_str(&body)
+        .map_err(|_| "books returned a non-JSON success response".to_string())?;
+    if v["ok"].as_bool() != Some(true) {
+        return Err(format!("books did not confirm receipt: {excerpt}"));
+    }
+    Ok((
+        v["receipt_id"].as_str().map(|s| s.to_string()),
+        v["duplicate"].as_bool().unwrap_or(false),
+    ))
+}
 pub fn hash_key(k: &str) -> String {
     let mut h = Sha256::new();
     h.update(k.as_bytes());
@@ -1499,6 +1598,25 @@ impl<S: Store> Core<S> {
             )?;
         }
         self.set_status(db, auth, &oid, OrderStatus::Completed)?;
+        // Retain the full charged amounts per order (not just the goods
+        // lines): daily closes need delivery/tax/tip segments per order,
+        // and the goods-only order row cannot reconstruct them later.
+        db.execute(
+            "INSERT INTO order_amounts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            params![
+                oid,
+                auth.tenant_id,
+                cents(&amounts["subtotal_cents"]),
+                cents(&amounts["discount_cents"]),
+                cents(&amounts["delivery_fee_cents"]),
+                cents(&amounts["tax_cents"]),
+                cents(&amounts["tip_cents"]),
+                cents(&amounts["total_cents"]),
+                amounts["currency"].as_str().unwrap_or_default(),
+                "mart",
+                now()
+            ],
+        )?;
         self.audit(
             db,
             &auth.tenant_id,
@@ -2150,7 +2268,7 @@ impl<S: Store> Core<S> {
     /// structural: it holds for the admin UI, the built-in AI and MCP
     /// alike, because all of them go through create_proposal.
     fn require_onboarded(&self, db: &Connection, auth: &Auth, ptype: &str) -> R<()> {
-        const BUSINESS: [&str; 7] = [
+        const BUSINESS: [&str; 8] = [
             "create_order",
             "adjust_stock",
             "update_sku",
@@ -2158,6 +2276,7 @@ impl<S: Store> Core<S> {
             "create_item",
             "record_payment",
             "sync_books",
+            "send_daily_close",
         ];
         if !BUSINESS.contains(&ptype) {
             return Ok(());
@@ -2489,6 +2608,35 @@ impl<S: Store> Core<S> {
                 Ok(json!({"product": prod, "sku": sku, "code": code}))
             }
             "record_payment" => self.record_payment_inner(db, auth, payload),
+            "send_daily_close" => {
+                // Approval only authorizes the push: the HTTP call to
+                // OpenBizBooks must not run inside this write transaction
+                // (it would hold the single writer on network I/O). The
+                // server performs the push right after approval via
+                // send_daily_close() and records the outcome on the close.
+                let close_no = payload["closeNo"].as_str().unwrap_or_default();
+                let close = self.get_daily_close_inner(db, auth, close_no)?;
+                match close["status"].as_str() {
+                    Some("draft") | Some("failed") => {}
+                    Some("sent") => {
+                        return err(409, format!("daily close {close_no} is already sent"))
+                    }
+                    other => {
+                        return err(
+                            409,
+                            format!("daily close {close_no} cannot be sent from status {other:?}"),
+                        )
+                    }
+                }
+                if self.books_endpoint_inner(db, auth)?.is_none() {
+                    return err(
+                        409,
+                        "OpenBizBooks is not connected yet: save its endpoint and key first",
+                    );
+                }
+                Ok(json!({"closeNo": close_no, "date": close["date"],
+                    "pushRequired": true}))
+            }
             "sync_books" => {
                 // Human confirmed: mark payment synced to the books. The books
                 // side records the accounting entry; we only track the state.
@@ -2770,6 +2918,497 @@ impl<S: Store> Core<S> {
                 Some(&json!({"connected": connected})));
             Ok(json!({"connected": connected}))
         })
+    }
+
+    // ---------- daily close （日结单） -> OpenBizBooks ----------
+    // One close per store per day aggregates that day's completed sales
+    // orders and is pushed to OpenBizBooks (contract:
+    // openbizstock.daily-close/v1). A sent close is immutable; orders
+    // completed later for the same date go into a revision close
+    // (DC-yyyymmdd-R1, -R2, ...) containing only the incremental orders.
+    // Mart orders contribute their retained per-order segments
+    // (order_amounts); other orders contribute goods from their lines
+    // with zero delivery/tax segments, and the payload notes say so.
+    fn tenant_tz_inner(&self, db: &Connection, auth: &Auth) -> R<(String, i64, bool)> {
+        let profile: Value = self
+            .setting_inner(db, auth, "config_profile")?
+            .and_then(|r| serde_json::from_str(&r).ok())
+            .unwrap_or(json!({}));
+        let name = self
+            .setting_inner(db, auth, "timezone")?
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                profile["timezone"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+            });
+        let offset = self
+            .setting_inner(db, auth, "tz_offset_minutes")?
+            .and_then(|s| s.parse::<i64>().ok())
+            .or_else(|| profile["utcOffsetMinutes"].as_i64());
+        match offset {
+            Some(o) => Ok((name.unwrap_or_else(|| "UTC".to_string()), o, true)),
+            None => Ok(("UTC".to_string(), 0, false)),
+        }
+    }
+
+    fn close_row(c: &Value) -> Value {
+        let mut out = c.clone();
+        out["payload"] =
+            serde_json::from_str(c["payload"].as_str().unwrap_or("{}")).unwrap_or(json!({}));
+        out["order_ids"] =
+            serde_json::from_str(c["order_ids"].as_str().unwrap_or("[]")).unwrap_or(json!([]));
+        out
+    }
+    fn get_daily_close_inner(&self, db: &Connection, auth: &Auth, close_no: &str) -> R<Value> {
+        let row = self.must(
+            self.one(
+                db,
+                "SELECT * FROM daily_closes WHERE tenant_id=? AND close_no=?",
+                &[&auth.tenant_id, &close_no],
+            )?,
+            "daily close",
+        )?;
+        Ok(Self::close_row(&row))
+    }
+    pub fn get_daily_close(&self, auth: &Auth, close_no: &str) -> R<Value> {
+        self.store
+            .read(|db| self.get_daily_close_inner(db, auth, close_no))
+    }
+    pub fn list_daily_closes(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            let rows = self.all(
+                db,
+                "SELECT * FROM daily_closes WHERE tenant_id=? ORDER BY date DESC, created_at DESC, rowid DESC",
+                &[&auth.tenant_id],
+            )?;
+            Ok(rows.iter().map(Self::close_row).collect())
+        })
+    }
+
+    pub fn build_daily_close(&self, auth: &Auth, date: Option<&str>) -> R<Value> {
+        self.store
+            .write(|db| self.build_daily_close_inner(db, auth, date))
+    }
+    fn build_daily_close_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        date: Option<&str>,
+    ) -> R<Value> {
+        let (tz_label, offset_min, tz_configured) = self.tenant_tz_inner(db, auth)?;
+        let date = match date {
+            Some(d) => {
+                if parse_date(d).is_none() {
+                    return err(400, format!("invalid date: {d} (want YYYY-MM-DD)"));
+                }
+                d.to_string()
+            }
+            None => local_date(&now(), offset_min).unwrap_or_else(|| now()[..10].to_string()),
+        };
+        let orders = self.all(
+            db,
+            "SELECT * FROM orders WHERE tenant_id=? AND type='sales' AND status='completed' \
+             ORDER BY created_at ASC, rowid ASC",
+            &[&auth.tenant_id],
+        )?;
+        let eligible: Vec<Value> = orders
+            .into_iter()
+            .filter(|o| {
+                local_date(o["created_at"].as_str().unwrap_or_default(), offset_min).as_deref()
+                    == Some(date.as_str())
+            })
+            .collect();
+        let closes = self.all(
+            db,
+            "SELECT * FROM daily_closes WHERE tenant_id=? AND date=? \
+             ORDER BY created_at ASC, rowid ASC",
+            &[&auth.tenant_id, &date],
+        )?;
+        let mut sent_covered: Vec<String> = Vec::new();
+        let mut sent_count: i64 = 0;
+        let mut draft: Option<Value> = None;
+        for c in &closes {
+            let ids: Vec<String> =
+                serde_json::from_str(c["order_ids"].as_str().unwrap_or("[]")).unwrap_or_default();
+            match c["status"].as_str() {
+                Some("sent") => {
+                    sent_count += 1;
+                    sent_covered.extend(ids);
+                }
+                Some("draft") | Some("failed") if draft.is_none() => {
+                    draft = Some(c.clone());
+                }
+                Some("draft") | Some("failed") => {}
+                _ => {}
+            }
+        }
+        let new_orders: Vec<Value> = eligible
+            .into_iter()
+            .filter(|o| {
+                let oid = o["id"].as_str().unwrap_or_default();
+                !sent_covered.iter().any(|x| x == oid)
+            })
+            .collect();
+        if draft.is_none() && new_orders.is_empty() && sent_count > 0 {
+            // Nothing new to close: return the latest close for the date
+            // unchanged (a sent close is never rebuilt).
+            let latest = closes.last().cloned().unwrap_or(json!({}));
+            return Ok(Self::close_row(&latest));
+        }
+        // Retained per-order segments (Mart slips), keyed by order id.
+        let amount_rows = self.all(
+            db,
+            "SELECT * FROM order_amounts WHERE tenant_id=?",
+            &[&auth.tenant_id],
+        )?;
+        let amounts: std::collections::HashMap<String, Value> = amount_rows
+            .into_iter()
+            .map(|r| (r["order_id"].as_str().unwrap_or_default().to_string(), r))
+            .collect();
+        let (mut goods, mut discount, mut delivery, mut tax, mut tip, mut total) =
+            (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+        let (mut mart_count, mut other_count, mut legacy_mart) = (0i64, 0i64, 0i64);
+        let mut currencies: Vec<String> = Vec::new();
+        let mut order_entries: Vec<Value> = Vec::new();
+        let mut order_ids: Vec<String> = Vec::new();
+        for o in &new_orders {
+            let oid = o["id"].as_str().unwrap_or_default().to_string();
+            let order_no = o["external_ref"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&oid)
+                .to_string();
+            let is_mart = amounts.contains_key(&oid)
+                || o["idempotency_key"]
+                    .as_str()
+                    .map(|k| k.starts_with("mart:"))
+                    .unwrap_or(false);
+            let (g, dsc, del, tx, tp, tot) = match amounts.get(&oid) {
+                Some(a) => {
+                    let seg = |k: &str| a[k].as_i64().unwrap_or(0);
+                    let (g, del, tx, tp, tot) = (
+                        seg("subtotal_cents"),
+                        seg("delivery_fee_cents"),
+                        seg("tax_cents"),
+                        seg("tip_cents"),
+                        seg("total_cents"),
+                    );
+                    // Per-order integrity assertion: never close a day
+                    // whose segments do not reconcile with the charged
+                    // total; fail the whole build instead of closing
+                    // silently wrong numbers.
+                    if g + del + tx + tp != tot {
+                        return err(
+                            422,
+                            format!(
+                                "order {order_no} amounts do not add up: goods {g} + delivery {del} + tax {tx} + tip {tp} != total {tot}"
+                            ),
+                        );
+                    }
+                    let cur = a["currency"].as_str().unwrap_or_default().to_string();
+                    if !cur.is_empty() && !currencies.contains(&cur) {
+                        currencies.push(cur);
+                    }
+                    (g, seg("discount_cents"), del, tx, tp, tot)
+                }
+                None => {
+                    // No retained segments (offline order, or a Mart order
+                    // received before amount retention existed): goods
+                    // from the lines, every other segment zero.
+                    let (line_total, _) = self.order_money_inner(db, auth, &oid)?;
+                    if is_mart {
+                        legacy_mart += 1;
+                    }
+                    (line_total, 0, 0, 0, 0, line_total)
+                }
+            };
+            if is_mart {
+                mart_count += 1;
+            } else {
+                other_count += 1;
+            }
+            goods += g;
+            discount += dsc;
+            delivery += del;
+            tax += tx;
+            tip += tp;
+            total += tot;
+            order_entries.push(json!({"order_no": order_no, "total_cents": tot}));
+            order_ids.push(oid);
+        }
+        if goods + delivery + tax + tip != total {
+            return err(422, "daily close amounts do not add up");
+        }
+        if currencies.len() > 1 {
+            return err(
+                422,
+                format!(
+                    "daily close mixes currencies ({}); split the books by currency first",
+                    currencies.join(", ")
+                ),
+            );
+        }
+        let profile: Value = self
+            .setting_inner(db, auth, "config_profile")?
+            .and_then(|r| serde_json::from_str(&r).ok())
+            .unwrap_or(json!({}));
+        let currency = currencies.into_iter().next().unwrap_or_else(|| {
+            profile["currency"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("USD")
+                .to_string()
+        });
+        let mut notes: Vec<String> = Vec::new();
+        if tz_configured {
+            let sign = if offset_min < 0 { "-" } else { "+" };
+            let abs = offset_min.abs();
+            notes.push(format!(
+                "按租户时区 {tz_label}（UTC{sign}{:02}:{:02}）汇总当日已完成销售订单。",
+                abs / 60,
+                abs % 60
+            ));
+        } else {
+            notes.push("租户未配置时区，按 UTC 口径汇总当日已完成销售订单。".to_string());
+        }
+        if discount != 0 {
+            notes.push(format!(
+                "优惠额 {discount} 分按 Mart 出单表原始字段汇总；Mart 口径下商品小计与商品行合计一致，优惠未在日结总额中重复扣减（总额 = 商品小计 + 配送费 + 税额 + 小费）。"
+            ));
+        }
+        if other_count > 0 {
+            notes.push(format!(
+                "其中 {other_count} 单为非线上订单，无配送费与税额拆分，税额以 Mart 线上订单实收税额为准。"
+            ));
+        }
+        if legacy_mart > 0 {
+            notes.push(format!(
+                "其中 {legacy_mart} 单为金额留存上线前接收的线上订单，仅有商品额（按订单行汇总），配送费与税额按 0 计。"
+            ));
+        }
+        let ymd = date.replace('-', "");
+        let close_no = match &draft {
+            Some(d) => d["close_no"].as_str().unwrap_or_default().to_string(),
+            None if sent_count == 0 => format!("DC-{ymd}"),
+            None => format!("DC-{ymd}-R{sent_count}"),
+        };
+        if sent_count > 0 && draft.is_none() {
+            notes.push("修订单：仅含先前日结单送达后新增的订单，不重复计入已结订单。".to_string());
+        }
+        let tenant_name: String = db
+            .query_row(
+                "SELECT name FROM tenants WHERE id=?",
+                params![auth.tenant_id],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let idem = format!("stock:{}:{}", auth.tenant_id, close_no);
+        let payload = json!({
+            "schema": "openbizstock.daily-close/v1",
+            "close_no": close_no,
+            "idempotency_key": idem,
+            "store": {"name": tenant_name, "tenant_ref": auth.tenant_id},
+            "period": {"date": date, "timezone": tz_label},
+            "currency": currency,
+            "amounts": {
+                "goods_subtotal_cents": goods, "discount_cents": discount,
+                "delivery_fee_cents": delivery, "tax_cents": tax,
+                "tip_cents": tip, "total_cents": total},
+            "order_count": order_ids.len(), "mart_order_count": mart_count,
+            "other_order_count": other_count,
+            "orders": order_entries,
+            "notes": notes,
+            "generated_at": now(),
+        });
+        let order_ids_json = json!(order_ids).to_string();
+        match &draft {
+            Some(d) => {
+                db.execute(
+                    "UPDATE daily_closes SET payload=?, order_ids=?, status='draft', \
+                     last_error=NULL, updated_at=? WHERE id=? AND tenant_id=?",
+                    params![
+                        payload.to_string(),
+                        order_ids_json,
+                        now(),
+                        d["id"].as_str().unwrap_or_default(),
+                        auth.tenant_id
+                    ],
+                )?;
+            }
+            None => {
+                db.execute(
+                    "INSERT INTO daily_closes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    params![
+                        id(),
+                        auth.tenant_id,
+                        close_no,
+                        date,
+                        "draft",
+                        payload.to_string(),
+                        order_ids_json,
+                        Option::<String>::None,
+                        Option::<String>::None,
+                        idem,
+                        now(),
+                        now(),
+                        Option::<String>::None
+                    ],
+                )?;
+            }
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "daily_close.build",
+            "daily_close",
+            &close_no,
+            Some(&json!({"date": date, "orderCount": order_ids.len(),
+                "totalCents": total})),
+        );
+        self.get_daily_close_inner(db, auth, &close_no)
+    }
+
+    // ---- OpenBizBooks connection for daily closes. The API key is
+    // write-only: it is stored in tenant_settings, never returned by any
+    // read, never logged and never part of a daily-close payload. ----
+    fn books_endpoint_inner(&self, db: &Connection, auth: &Auth) -> R<Option<String>> {
+        Ok(self
+            .setting_inner(db, auth, "books.endpoint")?
+            .filter(|s| !s.is_empty()))
+    }
+    pub fn set_books_config(&self, auth: &Auth, endpoint: &str, api_key: Option<&str>) -> R<Value> {
+        let endpoint = endpoint.trim().trim_end_matches('/');
+        if !(endpoint.starts_with("https://") || endpoint.starts_with("http://")) {
+            return err(400, "books endpoint must be an http(s) URL");
+        }
+        let endpoint = endpoint.to_string();
+        self.store.write(|db| {
+            let upsert = |key: &str, value: &str| -> R<()> {
+                db.execute(
+                    "INSERT INTO tenant_settings VALUES (?,?,?) \
+                     ON CONFLICT(tenant_id,key) DO UPDATE SET value=excluded.value",
+                    params![auth.tenant_id, key, value],
+                )?;
+                Ok(())
+            };
+            upsert("books.endpoint", &endpoint)?;
+            if let Some(k) = api_key.filter(|k| !k.is_empty()) {
+                upsert("books.api_key", k)?;
+            }
+            // Keep the legacy books link state coherent for books_status.
+            upsert("books_connected", "1")?;
+            upsert("books_name", "OpenBizBooks")?;
+            let configured = self
+                .setting_inner(db, auth, "books.api_key")?
+                .map(|s| !s.is_empty())
+                .unwrap_or(false);
+            self.audit(
+                db,
+                &auth.tenant_id,
+                &auth.actor,
+                "books.config",
+                "tenant",
+                &auth.tenant_id,
+                Some(&json!({"endpoint": endpoint, "apiKeyConfigured": configured})),
+            );
+            Ok(json!({"endpoint": endpoint, "apiKeyConfigured": configured}))
+        })
+    }
+    pub fn books_config(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            Ok(json!({
+                "endpoint": self.books_endpoint_inner(db, auth)?,
+                "apiKeyConfigured": self
+                    .setting_inner(db, auth, "books.api_key")?
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false),
+            }))
+        })
+    }
+    /// Push one daily close to OpenBizBooks and record the outcome on the
+    /// close row. Synchronous (blocking HTTP): callers on async runtimes
+    /// must run it on a blocking thread. A close already marked sent is
+    /// not pushed again; the stored receipt is reported as a duplicate.
+    pub fn send_daily_close(&self, auth: &Auth, close_no: &str) -> R<Value> {
+        let close = self.get_daily_close(auth, close_no)?;
+        if close["status"].as_str() == Some("sent") {
+            return Ok(json!({"ok": true, "duplicate": true, "close_no": close_no,
+                "receipt_id": close["books_receipt_id"]}));
+        }
+        if !matches!(close["status"].as_str(), Some("draft") | Some("failed")) {
+            return err(
+                409,
+                format!(
+                    "daily close {close_no} cannot be sent from status {}",
+                    close["status"].as_str().unwrap_or_default()
+                ),
+            );
+        }
+        let (endpoint, api_key) = self.store.read(|db| {
+            let ep = self.books_endpoint_inner(db, auth)?.ok_or_else(|| {
+                CoreError(
+                    409,
+                    "OpenBizBooks is not connected yet: save its endpoint and key first".into(),
+                )
+            })?;
+            let key = self
+                .setting_inner(db, auth, "books.api_key")?
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| CoreError(409, "OpenBizBooks api key is not configured".into()))?;
+            Ok((ep, key))
+        })?;
+        let url = format!("{}/api/inbound/daily-close", endpoint.trim_end_matches('/'));
+        match push_to_books(&url, &api_key, &close["payload"]) {
+            Ok((receipt_id, duplicate)) => {
+                let rid = receipt_id.clone();
+                self.store.write(|db| {
+                    db.execute(
+                        "UPDATE daily_closes SET status='sent', books_receipt_id=?, \
+                         last_error=NULL, sent_at=?, updated_at=? \
+                         WHERE tenant_id=? AND close_no=?",
+                        params![rid, now(), now(), auth.tenant_id, close_no],
+                    )?;
+                    self.audit(
+                        db,
+                        &auth.tenant_id,
+                        &auth.actor,
+                        "daily_close.send",
+                        "daily_close",
+                        close_no,
+                        Some(&json!({"receiptId": rid, "duplicate": duplicate})),
+                    );
+                    Ok(())
+                })?;
+                Ok(
+                    json!({"ok": true, "duplicate": duplicate, "close_no": close_no,
+                    "receipt_id": receipt_id}),
+                )
+            }
+            Err(msg) => {
+                let m = msg.clone();
+                let _ = self.store.write(|db| {
+                    db.execute(
+                        "UPDATE daily_closes SET status='failed', last_error=?, updated_at=? \
+                         WHERE tenant_id=? AND close_no=?",
+                        params![m, now(), auth.tenant_id, close_no],
+                    )?;
+                    self.audit(
+                        db,
+                        &auth.tenant_id,
+                        &auth.actor,
+                        "daily_close.send_failed",
+                        "daily_close",
+                        close_no,
+                        Some(&json!({"error": m})),
+                    );
+                    Ok(())
+                });
+                err(502, format!("books push failed: {msg}"))
+            }
+        }
     }
 
     // ---- Config profile: the structured truth source for per-customer

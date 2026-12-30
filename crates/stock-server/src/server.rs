@@ -136,6 +136,16 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/reminders", get(get_reminders))
         .route("/api/books/status", get(books_status).post(set_books_link))
         .route(
+            "/api/integrations/books",
+            get(get_books_config).post(set_books_config),
+        )
+        .route(
+            "/api/daily-closes",
+            get(list_daily_closes).post(build_daily_close),
+        )
+        .route("/api/daily-closes/{close_no}", get(get_daily_close))
+        .route("/api/daily-closes/{close_no}/send", post(send_daily_close))
+        .route(
             "/api/config-profile",
             get(get_config_profile).post(set_config_profile),
         )
@@ -573,7 +583,34 @@ async fn approve_proposal(
 ) -> Api<Json<Value>> {
     let a = auth(&st, &h)?;
     guard(&a, Scope::Confirm)?;
-    ok(st.core.decide_proposal(&a, &id, true)?)
+    // send_daily_close: approval authorizes the push, but the HTTP call
+    // to OpenBizBooks runs here (blocking thread), never inside the core
+    // write transaction. The outcome is recorded on the close row and
+    // merged into this response so the chat can read it back.
+    let proposal = st.core.get_proposal(&a, &id)?;
+    let mut result = st.core.decide_proposal(&a, &id, true)?;
+    if proposal["type"].as_str() == Some("send_daily_close") {
+        let close_no = proposal["payload"]["closeNo"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let core = st.core.clone();
+        let auth2 = a.clone();
+        let push =
+            tokio::task::spawn_blocking(move || core.send_daily_close(&auth2, &close_no)).await;
+        match push {
+            Ok(Ok(sent)) => {
+                result["push"] = sent;
+            }
+            Ok(Err(e)) => {
+                result["push"] = json!({"ok": false, "error": e.1});
+            }
+            Err(e) => {
+                result["push"] = json!({"ok": false, "error": format!("push task failed: {e}")});
+            }
+        }
+    }
+    ok(result)
 }
 async fn reject_proposal(
     State(st): State<AppState>,
@@ -996,4 +1033,58 @@ async fn set_books_link(
         b["connected"].as_bool().unwrap_or(false),
         b["name"].as_str(),
     )?)
+}
+
+// ---------- OpenBizBooks integration + daily closes （日结单） ----------
+async fn get_books_config(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    // Status only: the stored API key is write-only and never returned.
+    ok(st.core.books_config(&auth(&st, &h)?)?)
+}
+async fn set_books_config(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st
+        .core
+        .set_books_config(&a, s(&b["endpoint"]), b["apiKey"].as_str())?)
+}
+async fn build_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    body: Option<Json<Value>>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    let date = body
+        .as_ref()
+        .and_then(|Json(b)| b["date"].as_str())
+        .filter(|d| !d.is_empty());
+    ok(st.core.build_daily_close(&a, date)?)
+}
+async fn list_daily_closes(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_daily_closes(&auth(&st, &h)?)?))
+}
+async fn get_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(close_no): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_daily_close(&auth(&st, &h)?, &close_no)?)
+}
+async fn send_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(close_no): Path<String>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    // Blocking HTTP push: keep it off the async runtime threads.
+    let core = st.core.clone();
+    match tokio::task::spawn_blocking(move || core.send_daily_close(&a, &close_no)).await {
+        Ok(res) => ok(res?),
+        Err(e) => Err(ApiErr(CoreError(500, format!("push task failed: {e}")))),
+    }
 }
