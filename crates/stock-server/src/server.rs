@@ -149,6 +149,29 @@ pub fn router(core: Core<SqliteStore>) -> Router {
             "/api/config-profile",
             get(get_config_profile).post(set_config_profile),
         )
+        // Production module v1: reads are direct; every action creates a
+        // proposal (guard Propose) and only takes effect when a human
+        // approves it via /api/proposals/{id}/approve.
+        .route("/api/boms", get(list_boms).post(propose_set_bom))
+        .route("/api/boms/{sku_id}", get(get_bom))
+        .route(
+            "/api/work-orders",
+            get(list_work_orders).post(propose_create_work_order),
+        )
+        .route("/api/work-orders/{id}", get(get_work_order))
+        .route("/api/work-orders/{id}/issue", post(propose_issue_work_order))
+        .route("/api/work-orders/{id}/costs", post(propose_work_order_costs))
+        .route(
+            "/api/work-orders/{id}/complete",
+            post(propose_complete_work_order),
+        )
+        .route("/api/work-orders/{id}/cancel", post(propose_cancel_work_order))
+        .route("/api/production/wip", get(get_wip))
+        .route(
+            "/api/scrap-records",
+            get(list_scrap_records).post(propose_record_scrap),
+        )
+        .route("/api/sku-costs/{sku_id}", get(get_sku_cost))
         .route("/api/rule-packs", get(list_rule_packs))
         .route(
             "/api/rule-packs/policy-check",
@@ -944,6 +967,137 @@ pub async fn serve(core: Core<SqliteStore>, port: u16) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
     println!("LISTENING {}:{}", host, listener.local_addr()?.port());
     axum::serve(listener, router(core)).await
+}
+
+// ---------- production module v1 ----------
+async fn list_boms(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_boms(&auth(&st, &h)?)?))
+}
+async fn get_bom(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(sku_id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_bom(&auth(&st, &h)?, &sku_id)?)
+}
+async fn propose_set_bom(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "set_bom", &b, None)?)
+}
+async fn list_work_orders(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Api<Json<Value>> {
+    ok(json!(st.core.list_work_orders(
+        &auth(&st, &h)?,
+        q.get("status").map(|x| x.as_str())
+    )?))
+}
+async fn get_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_work_order(&auth(&st, &h)?, &id)?)
+}
+/// Shared helper for the work-order action endpoints: the body is merged
+/// over the path id and filed as a proposal of the given type.
+async fn propose_work_order_action(
+    st: &AppState,
+    h: &HeaderMap,
+    id: &str,
+    ptype: &str,
+    mut b: Value,
+) -> Api<impl IntoResponse> {
+    let a = auth(st, h)?;
+    guard(&a, Scope::Propose)?;
+    if !b.is_object() {
+        b = json!({});
+    }
+    b["workOrderId"] = json!(id);
+    Ok(created(st.core.create_proposal(&a, ptype, &b, None)?))
+}
+async fn propose_create_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "create_work_order", &b, None)?)
+}
+async fn propose_issue_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Option<Json<Value>>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(
+        &st,
+        &h,
+        &id,
+        "issue_work_order",
+        body.map(|Json(b)| b).unwrap_or_else(|| json!({})),
+    )
+    .await
+}
+async fn propose_work_order_costs(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(&st, &h, &id, "set_work_order_costs", b).await
+}
+async fn propose_complete_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Option<Json<Value>>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(
+        &st,
+        &h,
+        &id,
+        "complete_work_order",
+        body.map(|Json(b)| b).unwrap_or_else(|| json!({})),
+    )
+    .await
+}
+async fn propose_cancel_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(&st, &h, &id, "cancel_work_order", json!({})).await
+}
+async fn get_wip(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.work_in_progress(&auth(&st, &h)?)?)
+}
+async fn list_scrap_records(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_scrap_records(&auth(&st, &h)?)?))
+}
+async fn propose_record_scrap(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "record_scrap", &b, None)?)
+}
+async fn get_sku_cost(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(sku_id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.sku_cost(&auth(&st, &h)?, &sku_id)?)
 }
 
 async fn list_payments(

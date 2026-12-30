@@ -705,6 +705,15 @@ impl<S: Store> Core<S> {
             "UPDATE skus SET reorder_milli=?, max_milli=?, unit=?, barcode=? WHERE id=? AND tenant_id=?",
             params![reorder_milli, max_milli, unit, barcode, sku_id, auth.tenant_id],
         )?;
+        // Fallback unit-cost basis (production contract §2): a manually set
+        // cost lives in sku_costs with basis 'manual'; the latest purchase
+        // line price still wins at read time.
+        if let Some(cost) = opts["costCents"].as_i64() {
+            if cost < 0 {
+                return err(400, "costCents must not be negative");
+            }
+            self.set_sku_cost_inner(db, auth, sku_id, cost, "manual")?;
+        }
         self.audit(
             db,
             &auth.tenant_id,
@@ -2334,7 +2343,7 @@ impl<S: Store> Core<S> {
     /// structural: it holds for the admin UI, the built-in AI and MCP
     /// alike, because all of them go through create_proposal.
     fn require_onboarded(&self, db: &Connection, auth: &Auth, ptype: &str) -> R<()> {
-        const BUSINESS: [&str; 8] = [
+        const BUSINESS: [&str; 15] = [
             "create_order",
             "adjust_stock",
             "update_sku",
@@ -2343,6 +2352,13 @@ impl<S: Store> Core<S> {
             "record_payment",
             "sync_books",
             "send_daily_close",
+            "set_bom",
+            "create_work_order",
+            "issue_work_order",
+            "set_work_order_costs",
+            "complete_work_order",
+            "cancel_work_order",
+            "record_scrap",
         ];
         if !BUSINESS.contains(&ptype) {
             return Ok(());
@@ -2370,6 +2386,12 @@ impl<S: Store> Core<S> {
         idempotency_key: Option<&str>,
     ) -> R<Value> {
         self.require_onboarded(db, auth, ptype)?;
+        // Production proposals are gated on the tenant's business type and
+        // enriched here (BOM required lines, resolved warehouses, cost
+        // previews), so the stored payload itself carries everything the
+        // confirmation card and the executor need — for chat, REST and MCP
+        // proposals alike.
+        let payload = &self.prepare_production_proposal(db, auth, ptype, payload)?;
         let content_hash = hash_key(&format!("{ptype}:{}", payload));
         if let Some(key) = idempotency_key {
             if let Some(dup) = self.one(
@@ -2499,7 +2521,12 @@ impl<S: Store> Core<S> {
             }
             let stock_affecting = matches!(
                 p["type"].as_str(),
-                Some("adjust_stock") | Some("ship_order") | Some("confirm_order")
+                Some("adjust_stock")
+                    | Some("ship_order")
+                    | Some("confirm_order")
+                    | Some("issue_work_order")
+                    | Some("complete_work_order")
+                    | Some("record_scrap")
             );
             if stock_affecting {
                 let current: i64 = db.query_row(
@@ -2686,6 +2713,13 @@ impl<S: Store> Core<S> {
                 Ok(json!({"product": prod, "sku": sku, "code": code}))
             }
             "record_payment" => self.record_payment_inner(db, auth, payload),
+            "set_bom" => self.set_bom_inner(db, auth, payload),
+            "create_work_order" => self.create_work_order_inner(db, auth, payload),
+            "issue_work_order" => self.issue_work_order_inner(db, auth, payload),
+            "set_work_order_costs" => self.set_work_order_costs_inner(db, auth, payload),
+            "complete_work_order" => self.complete_work_order_inner(db, auth, payload),
+            "cancel_work_order" => self.cancel_work_order_inner(db, auth, payload),
+            "record_scrap" => self.record_scrap_inner(db, auth, payload),
             "send_daily_close" => {
                 // Approval only authorizes the push: the HTTP call to
                 // OpenBizBooks must not run inside this write transaction
@@ -3145,6 +3179,10 @@ impl<S: Store> Core<S> {
             .into_iter()
             .map(|r| (r["order_id"].as_str().unwrap_or_default().to_string(), r))
             .collect();
+        // Production segment + per-line cost only exist for production /
+        // mixed tenants (contract §3); a distribution tenant's payload is
+        // byte-for-byte what it was before the production module.
+        let production_enabled = self.business_type_inner(db, auth)?.as_str() != "distribution";
         let (mut goods, mut discount, mut delivery, mut tax, mut tip, mut total) =
             (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
         let (mut mart_count, mut other_count, mut legacy_mart) = (0i64, 0i64, 0i64);
@@ -3213,7 +3251,11 @@ impl<S: Store> Core<S> {
             tax += tx;
             tip += tp;
             total += tot;
-            order_entries.push(json!({"order_no": order_no, "total_cents": tot}));
+            let mut entry = json!({"order_no": order_no, "total_cents": tot});
+            if production_enabled {
+                entry["lines"] = json!(self.close_order_lines_inner(db, auth, &oid)?);
+            }
+            order_entries.push(entry);
             order_ids.push(oid);
         }
         if goods + delivery + tax + tip != total {
@@ -3283,7 +3325,7 @@ impl<S: Store> Core<S> {
             )
             .unwrap_or_default();
         let idem = format!("stock:{}:{}", auth.tenant_id, close_no);
-        let payload = json!({
+        let mut payload = json!({
             "schema": "openbizstock.daily-close/v1",
             "close_no": close_no,
             "idempotency_key": idem,
@@ -3300,6 +3342,10 @@ impl<S: Store> Core<S> {
             "notes": notes,
             "generated_at": now(),
         });
+        if production_enabled {
+            payload["production"] =
+                self.daily_close_production_inner(db, auth, &date, offset_min)?;
+        }
         let order_ids_json = json!(order_ids).to_string();
         match &draft {
             Some(d) => {
@@ -3506,6 +3552,19 @@ impl<S: Store> Core<S> {
     pub fn set_config_profile(&self, auth: &Auth, profile: &Value) -> R<Value> {
         if !profile.is_object() {
             return err(400, "config profile must be an object");
+        }
+        // business_type gates the production module (contract §1):
+        // distribution (default) | production | mixed.
+        if let Some(bt) = profile.get("business_type") {
+            match bt.as_str() {
+                Some("distribution") | Some("production") | Some("mixed") => {}
+                _ => {
+                    return err(
+                        400,
+                        "business_type must be distribution, production or mixed",
+                    )
+                }
+            }
         }
         let mut merged = self.config_profile(auth)?;
         if let (Some(dst), Some(src)) = (merged.as_object_mut(), profile.as_object()) {
@@ -3985,6 +4044,9 @@ impl<S: Store> Core<S> {
             "orders": dump("orders")?, "orderLines": dump("order_lines")?,
             "movements": dump("movements")?, "proposals": dump("proposals")?,
             "payments": dump("payments")?, "auditLog": dump("audit_log")?, "unitConversions": dump("unit_conversions")?,
+            "boms": dump("boms")?, "bomLines": dump("bom_lines")?, "skuCosts": dump("sku_costs")?,
+            "workOrders": dump("work_orders")?, "workOrderIssues": dump("work_order_issues")?,
+            "scrapRecords": dump("scrap_records")?,
             "aiMemories": dump("ai_memories")?,
             "configProfile": self.setting_inner(db, auth, "config_profile")?
                 .and_then(|r| serde_json::from_str::<Value>(&r).ok()).unwrap_or_else(|| json!({})),
@@ -3992,5 +4054,1132 @@ impl<S: Store> Core<S> {
             "rulePackHistory": self.get_setting_json(db, auth, "rule_pack_history")?,
             "rulePackProposal": self.get_setting_json(db, auth, "rule_pack_proposal")?,
         }))
+    }
+}
+
+// ================= production module v1 =================
+// Contract: docs/production-v1-contract.md. Same kernel, no fork: the
+// tenant's config_profile.business_type decides whether any of this
+// exists. Distribution tenants never reach these functions — production
+// proposals are refused at creation with an explicit message, and the
+// daily close payload stays byte-for-byte the pre-production shape.
+// All production actions run through the proposal -> confirm mechanism;
+// nothing here moves stock before a human confirms.
+impl<S: Store> Core<S> {
+    fn business_type_inner(&self, db: &Connection, auth: &Auth) -> R<String> {
+        let profile: Value = self
+            .setting_inner(db, auth, "config_profile")?
+            .and_then(|r| serde_json::from_str(&r).ok())
+            .unwrap_or(json!({}));
+        Ok(match profile["business_type"].as_str() {
+            Some("production") => "production".to_string(),
+            Some("mixed") => "mixed".to_string(),
+            _ => "distribution".to_string(),
+        })
+    }
+    pub fn business_type(&self, auth: &Auth) -> R<String> {
+        self.store.read(|db| self.business_type_inner(db, auth))
+    }
+    fn require_production(&self, db: &Connection, auth: &Auth) -> R<()> {
+        if self.business_type_inner(db, auth)?.as_str() == "distribution" {
+            return err(403, "本店是经销型，未开通生产");
+        }
+        Ok(())
+    }
+
+    // ---------- unit-cost basis ----------
+    fn set_sku_cost_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+        unit_cost_cents: i64,
+        basis: &str,
+    ) -> R<()> {
+        db.execute(
+            "INSERT INTO sku_costs VALUES (?,?,?,?,?) \
+             ON CONFLICT(tenant_id, sku_id) DO UPDATE SET \
+             unit_cost_cents=excluded.unit_cost_cents, basis=excluded.basis, \
+             updated_at=excluded.updated_at",
+            params![auth.tenant_id, sku_id, unit_cost_cents, basis, now()],
+        )?;
+        Ok(())
+    }
+    /// Cost basis resolution (contract §2): the latest real purchase
+    /// order line price wins; otherwise the stored sku_costs basis
+    /// (manual fallback or a finished-goods completion write-back).
+    fn sku_cost_inner(&self, db: &Connection, auth: &Auth, sku_id: &str) -> R<Value> {
+        let sku = self.get_sku_inner(db, auth, sku_id)?;
+        let code = sku["code"].as_str().unwrap_or_default().to_string();
+        if let Some(r) = self.one(
+            db,
+            "SELECT ol.unit_price_cents FROM order_lines ol \
+             JOIN orders o ON o.id=ol.order_id \
+             WHERE ol.tenant_id=? AND ol.sku_id=? AND o.type='purchase' \
+             AND o.status NOT IN ('draft','cancelled') \
+             AND ol.unit_price_cents IS NOT NULL \
+             ORDER BY o.created_at DESC, ol.rowid DESC LIMIT 1",
+            &[&auth.tenant_id, &sku_id],
+        )? {
+            if let Some(c) = r["unit_price_cents"].as_i64() {
+                return Ok(json!({"skuId": sku_id, "skuCode": code,
+                    "unitCostCents": c, "source": "purchase"}));
+            }
+        }
+        if let Some(r) = self.one(
+            db,
+            "SELECT unit_cost_cents, basis FROM sku_costs WHERE tenant_id=? AND sku_id=?",
+            &[&auth.tenant_id, &sku_id],
+        )? {
+            return Ok(json!({"skuId": sku_id, "skuCode": code,
+                "unitCostCents": r["unit_cost_cents"], "source": r["basis"]}));
+        }
+        Ok(json!({"skuId": sku_id, "skuCode": code,
+            "unitCostCents": Value::Null, "source": Value::Null}))
+    }
+    fn unit_cost_cents_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+    ) -> R<Option<i64>> {
+        Ok(self.sku_cost_inner(db, auth, sku_id)?["unitCostCents"].as_i64())
+    }
+    pub fn sku_cost(&self, auth: &Auth, sku_id: &str) -> R<Value> {
+        self.store.read(|db| self.sku_cost_inner(db, auth, sku_id))
+    }
+
+    // ---------- shared production helpers ----------
+    fn resolve_sku_ref_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        id_v: &Value,
+        code_v: &Value,
+    ) -> R<Value> {
+        if let Some(sid) = id_v.as_str().filter(|s| !s.is_empty()) {
+            return self.get_sku_inner(db, auth, sid);
+        }
+        if let Some(code) = code_v.as_str().filter(|s| !s.is_empty()) {
+            return self.sku_by_code_inner(db, auth, code);
+        }
+        err(400, "skuId or skuCode is required")
+    }
+    /// Warehouse a SKU lives in by current stock (largest on-hand), else
+    /// the tenant's first warehouse — the existing placement convention.
+    fn default_warehouse_for_sku_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+    ) -> R<Option<String>> {
+        let rows = self.stock_inner(db, auth, Some(sku_id), None)?;
+        let mut best: Option<(i64, String)> = None;
+        for r in &rows {
+            let on = r["on_hand_milli"].as_i64().unwrap_or(0);
+            let wid = r["warehouse_id"].as_str().unwrap_or_default().to_string();
+            if best.as_ref().map(|(b, _)| on > *b).unwrap_or(true) {
+                best = Some((on, wid));
+            }
+        }
+        if let Some((_, wid)) = best {
+            return Ok(Some(wid));
+        }
+        let whs = self.list_warehouses_inner(db, auth)?;
+        Ok(whs
+            .first()
+            .and_then(|w| w["id"].as_str().map(|s| s.to_string())))
+    }
+    fn payload_qty_milli(v: &Value, milli_key: &str, units_key: &str) -> Option<i64> {
+        v[milli_key]
+            .as_i64()
+            .or_else(|| v[units_key].as_f64().map(|u| Qty::from_units(u).0))
+    }
+
+    // ---------- BOM ----------
+    fn get_bom_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        finished_sku_id: &str,
+    ) -> R<Option<Value>> {
+        let sku = self.get_sku_inner(db, auth, finished_sku_id)?;
+        let bom = self.one(
+            db,
+            "SELECT * FROM boms WHERE tenant_id=? AND finished_sku_id=?",
+            &[&auth.tenant_id, &finished_sku_id],
+        )?;
+        let Some(bom) = bom else { return Ok(None) };
+        let bom_id = bom["id"].as_str().unwrap_or_default().to_string();
+        let lines = self.all(
+            db,
+            "SELECT bl.material_sku_id, bl.qty_per_unit_milli, s.code material_code, s.unit \
+             FROM bom_lines bl JOIN skus s ON s.id=bl.material_sku_id \
+             WHERE bl.bom_id=? AND bl.tenant_id=? ORDER BY s.code",
+            &[&bom_id, &auth.tenant_id],
+        )?;
+        let lines: Vec<Value> = lines
+            .into_iter()
+            .map(|l| {
+                json!({"materialSkuId": l["material_sku_id"],
+                    "materialSkuCode": l["material_code"], "unit": l["unit"],
+                    "qtyPerUnitMilli": l["qty_per_unit_milli"],
+                    "qtyPerUnit": Qty(l["qty_per_unit_milli"].as_i64().unwrap_or(0)).units()})
+            })
+            .collect();
+        Ok(Some(json!({"id": bom["id"], "finishedSkuId": finished_sku_id,
+            "finishedSkuCode": sku["code"], "lines": lines,
+            "createdAt": bom["created_at"], "updatedAt": bom["updated_at"]})))
+    }
+    pub fn get_bom(&self, auth: &Auth, finished_sku_id: &str) -> R<Value> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            self.get_bom_inner(db, auth, finished_sku_id)?
+                .ok_or_else(|| CoreError(404, "bom not found".into()))
+        })
+    }
+    pub fn list_boms(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            let rows = self.all(
+                db,
+                "SELECT finished_sku_id FROM boms WHERE tenant_id=?",
+                &[&auth.tenant_id],
+            )?;
+            let mut out = Vec::new();
+            for r in rows {
+                if let Some(b) =
+                    self.get_bom_inner(db, auth, r["finished_sku_id"].as_str().unwrap_or(""))?
+                {
+                    out.push(b);
+                }
+            }
+            Ok(out)
+        })
+    }
+    fn set_bom_inner(&self, db: &Connection, auth: &Auth, payload: &Value) -> R<Value> {
+        self.require_production(db, auth)?;
+        let finished_id = payload["finishedSkuId"].as_str().unwrap_or_default();
+        self.get_sku_inner(db, auth, finished_id)?;
+        let lines = payload["lines"].as_array().cloned().unwrap_or_default();
+        if lines.is_empty() {
+            return err(400, "bom needs at least one material line");
+        }
+        let bom_id = match self.one(
+            db,
+            "SELECT id FROM boms WHERE tenant_id=? AND finished_sku_id=?",
+            &[&auth.tenant_id, &finished_id],
+        )? {
+            Some(b) => {
+                let bid = b["id"].as_str().unwrap_or_default().to_string();
+                db.execute(
+                    "DELETE FROM bom_lines WHERE bom_id=? AND tenant_id=?",
+                    params![bid, auth.tenant_id],
+                )?;
+                db.execute(
+                    "UPDATE boms SET updated_at=? WHERE id=? AND tenant_id=?",
+                    params![now(), bid, auth.tenant_id],
+                )?;
+                bid
+            }
+            None => {
+                let bid = id();
+                db.execute(
+                    "INSERT INTO boms VALUES (?,?,?,?,?)",
+                    params![bid, auth.tenant_id, finished_id, now(), now()],
+                )?;
+                bid
+            }
+        };
+        for l in &lines {
+            let mid = l["materialSkuId"].as_str().unwrap_or_default();
+            self.get_sku_inner(db, auth, mid)?;
+            let per = l["qtyPerUnitMilli"].as_i64().unwrap_or(0);
+            if per <= 0 {
+                return err(400, "bom line qty per unit must be positive");
+            }
+            db.execute(
+                "INSERT INTO bom_lines VALUES (?,?,?,?,?)",
+                params![id(), auth.tenant_id, bom_id, mid, per],
+            )?;
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "bom.set",
+            "sku",
+            finished_id,
+            Some(payload),
+        );
+        self.get_bom_inner(db, auth, finished_id)?
+            .ok_or_else(|| CoreError(500, "bom vanished after write".into()))
+    }
+
+    // ---------- work orders ----------
+    fn work_order_row_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        id_or_no: &str,
+    ) -> R<Value> {
+        let row = self.one(
+            db,
+            "SELECT * FROM work_orders WHERE tenant_id=? AND (id=? OR work_order_no=?)",
+            &[&auth.tenant_id, &id_or_no, &id_or_no],
+        )?;
+        self.must(row, "work order")
+    }
+    fn issued_totals_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        wo_id: &str,
+    ) -> R<Vec<Value>> {
+        // Per-material issued totals with costed value at issue-time prices.
+        let rows = self.all(
+            db,
+            "SELECT i.material_sku_id, s.code material_code, s.unit, \
+             SUM(i.issued_milli) issued_milli, \
+             SUM(i.issued_milli * i.unit_cost_cents / 1000) cost_cents \
+             FROM work_order_issues i JOIN skus s ON s.id=i.material_sku_id \
+             WHERE i.tenant_id=? AND i.work_order_id=? \
+             GROUP BY i.material_sku_id ORDER BY s.code",
+            &[&auth.tenant_id, &wo_id],
+        )?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                json!({"materialSkuId": r["material_sku_id"],
+                    "materialSkuCode": r["material_code"], "unit": r["unit"],
+                    "issuedMilli": r["issued_milli"],
+                    "issuedQty": Qty(r["issued_milli"].as_i64().unwrap_or(0)).units(),
+                    "costCents": r["cost_cents"]})
+            })
+            .collect())
+    }
+    fn work_order_view_inner(&self, db: &Connection, auth: &Auth, row: &Value) -> R<Value> {
+        let wo_id = row["id"].as_str().unwrap_or_default().to_string();
+        let sku = self.get_sku_inner(db, auth, row["finished_sku_id"].as_str().unwrap_or(""))?;
+        let required: Vec<Value> =
+            serde_json::from_str(row["required_lines"].as_str().unwrap_or("[]"))
+                .unwrap_or_default();
+        let issued = self.issued_totals_inner(db, auth, &wo_id)?;
+        let issued_cost: i64 = issued
+            .iter()
+            .map(|i| i["costCents"].as_i64().unwrap_or(0))
+            .sum();
+        Ok(json!({
+            "id": wo_id, "workOrderNo": row["work_order_no"],
+            "finishedSkuId": row["finished_sku_id"], "finishedSkuCode": sku["code"],
+            "plannedMilli": row["planned_milli"],
+            "plannedQty": Qty(row["planned_milli"].as_i64().unwrap_or(0)).units(),
+            "completedMilli": row["completed_milli"],
+            "completedQty": Qty(row["completed_milli"].as_i64().unwrap_or(0)).units(),
+            "status": row["status"],
+            "materialWarehouseId": row["material_warehouse_id"],
+            "finishedWarehouseId": row["finished_warehouse_id"],
+            "laborCents": row["labor_cents"], "overheadCents": row["overhead_cents"],
+            "materialsCostCents": row["materials_cost_cents"],
+            "totalCostCents": row["total_cost_cents"],
+            "unitCostCents": row["unit_cost_cents"],
+            "issuedMaterialsCostCents": issued_cost,
+            "requiredLines": required, "issuedLines": issued,
+            "createdAt": row["created_at"], "updatedAt": row["updated_at"],
+            "completedAt": row["completed_at"],
+        }))
+    }
+    pub fn list_work_orders(&self, auth: &Auth, status: Option<&str>) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            let rows = self.all(
+                db,
+                "SELECT * FROM work_orders WHERE tenant_id=? AND (? IS NULL OR status=?) \
+                 ORDER BY created_at DESC, rowid DESC",
+                &[&auth.tenant_id, &status, &status],
+            )?;
+            rows.iter()
+                .map(|r| self.work_order_view_inner(db, auth, r))
+                .collect()
+        })
+    }
+    pub fn get_work_order(&self, auth: &Auth, id_or_no: &str) -> R<Value> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            let row = self.work_order_row_inner(db, auth, id_or_no)?;
+            self.work_order_view_inner(db, auth, &row)
+        })
+    }
+    fn create_work_order_inner(&self, db: &Connection, auth: &Auth, payload: &Value) -> R<Value> {
+        self.require_production(db, auth)?;
+        let finished_id = payload["finishedSkuId"].as_str().unwrap_or_default();
+        self.get_sku_inner(db, auth, finished_id)?;
+        let planned = payload["plannedMilli"].as_i64().unwrap_or(0);
+        if planned <= 0 {
+            return err(400, "work order planned qty must be positive");
+        }
+        let ymd = now()[..10].replace('-', "");
+        let prefix = format!("WO-{ymd}-");
+        let count: i64 = db.query_row(
+            "SELECT COUNT(*) FROM work_orders WHERE tenant_id=? AND work_order_no LIKE ?",
+            params![auth.tenant_id, format!("{prefix}%")],
+            |r| r.get(0),
+        )?;
+        let wo_no = format!("{prefix}{}", count + 1);
+        let wo_id = id();
+        let required = payload["requiredLines"].clone();
+        db.execute(
+            "INSERT INTO work_orders (id, tenant_id, work_order_no, finished_sku_id, \
+             planned_milli, completed_milli, status, material_warehouse_id, \
+             finished_warehouse_id, labor_cents, overhead_cents, required_lines, \
+             created_at, updated_at) VALUES (?,?,?,?,?,0,'draft',?,?,0,0,?,?,?)",
+            params![
+                wo_id,
+                auth.tenant_id,
+                wo_no,
+                finished_id,
+                planned,
+                payload["materialWarehouseId"].as_str(),
+                payload["finishedWarehouseId"].as_str(),
+                required.to_string(),
+                now(),
+                now()
+            ],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "work_order.create",
+            "work_order",
+            &wo_id,
+            Some(&json!({"workOrderNo": wo_no, "plannedMilli": planned})),
+        );
+        let row = self.work_order_row_inner(db, auth, &wo_id)?;
+        self.work_order_view_inner(db, auth, &row)
+    }
+    fn issue_work_order_inner(&self, db: &Connection, auth: &Auth, payload: &Value) -> R<Value> {
+        self.require_production(db, auth)?;
+        let row = self.work_order_row_inner(
+            db,
+            auth,
+            payload["workOrderId"].as_str().unwrap_or_default(),
+        )?;
+        let status = row["status"].as_str().unwrap_or_default().to_string();
+        if !matches!(status.as_str(), "draft" | "open" | "issued") {
+            return err(
+                409,
+                format!("work order {} cannot issue materials from status {status}",
+                    row["work_order_no"].as_str().unwrap_or_default()),
+            );
+        }
+        let wo_id = row["id"].as_str().unwrap_or_default().to_string();
+        let wo_no = row["work_order_no"].as_str().unwrap_or_default().to_string();
+        let lines = payload["lines"].as_array().cloned().unwrap_or_default();
+        let mut out_lines: Vec<Value> = Vec::new();
+        let mut differences: Vec<Value> = Vec::new();
+        for l in &lines {
+            let mid = l["materialSkuId"].as_str().unwrap_or_default();
+            let sku = self.get_sku_inner(db, auth, mid)?;
+            let planned = l["plannedMilli"].as_i64().unwrap_or(0);
+            let issued = l["issuedMilli"].as_i64().unwrap_or(0);
+            let wid = l["warehouseId"]
+                .as_str()
+                .map(|s| s.to_string())
+                .or_else(|| {
+                    row["material_warehouse_id"]
+                        .as_str()
+                        .map(|s| s.to_string())
+                })
+                .ok_or_else(|| CoreError(400, "no warehouse for material issue".into()))?;
+            let unit_cost = self.unit_cost_cents_inner(db, auth, mid)?.unwrap_or(0);
+            if issued != 0 {
+                self.move_stock(
+                    db,
+                    auth,
+                    mid,
+                    &wid,
+                    Bucket::OnHand,
+                    Qty(-issued),
+                    "production_issue",
+                    Some(&wo_id),
+                    Some(&format!("工单 {wo_no} 领料")),
+                    None,
+                )?;
+                db.execute(
+                    "INSERT INTO work_order_issues VALUES (?,?,?,?,?,?,?,?,?)",
+                    params![id(), auth.tenant_id, wo_id, mid, wid, planned, issued, unit_cost, now()],
+                )?;
+            }
+            let diff = issued - planned;
+            if diff != 0 {
+                differences.push(json!({"materialSkuCode": sku["code"],
+                    "plannedQty": Qty(planned).units(), "issuedQty": Qty(issued).units(),
+                    "diffQty": Qty(diff).units(),
+                    "note": if diff > 0 { "实领多于应领" } else { "实领少于应领" }}));
+            }
+            out_lines.push(json!({"materialSkuId": mid, "materialSkuCode": sku["code"],
+                "plannedMilli": planned, "issuedMilli": issued,
+                "plannedQty": Qty(planned).units(), "issuedQty": Qty(issued).units(),
+                "diffQty": Qty(diff).units(), "unitCostCents": unit_cost,
+                "costCents": issued * unit_cost / 1000, "warehouseId": wid}));
+        }
+        db.execute(
+            "UPDATE work_orders SET status='issued', updated_at=? WHERE id=? AND tenant_id=?",
+            params![now(), wo_id, auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "work_order.issue",
+            "work_order",
+            &wo_id,
+            Some(&json!({"workOrderNo": wo_no, "lines": out_lines})),
+        );
+        Ok(json!({"workOrderId": wo_id, "workOrderNo": wo_no, "status": "issued",
+            "lines": out_lines, "differences": differences,
+            "hasDifferences": !differences.is_empty()}))
+    }
+    fn set_work_order_costs_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        payload: &Value,
+    ) -> R<Value> {
+        self.require_production(db, auth)?;
+        let row = self.work_order_row_inner(
+            db,
+            auth,
+            payload["workOrderId"].as_str().unwrap_or_default(),
+        )?;
+        let status = row["status"].as_str().unwrap_or_default();
+        if matches!(status, "completed" | "cancelled") {
+            return err(409, format!("work order is {status}; costs are closed"));
+        }
+        let labor = payload["laborCents"]
+            .as_i64()
+            .unwrap_or_else(|| row["labor_cents"].as_i64().unwrap_or(0));
+        let overhead = payload["overheadCents"]
+            .as_i64()
+            .unwrap_or_else(|| row["overhead_cents"].as_i64().unwrap_or(0));
+        if labor < 0 || overhead < 0 {
+            return err(400, "work order costs must not be negative");
+        }
+        // Recording costs on a draft means work has started: draft -> open.
+        let new_status = if status == "draft" { "open" } else { status };
+        db.execute(
+            "UPDATE work_orders SET labor_cents=?, overhead_cents=?, status=?, updated_at=? \
+             WHERE id=? AND tenant_id=?",
+            params![labor, overhead, new_status, now(), row["id"].as_str().unwrap_or_default(), auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "work_order.costs",
+            "work_order",
+            row["id"].as_str().unwrap_or_default(),
+            Some(&json!({"laborCents": labor, "overheadCents": overhead})),
+        );
+        let row = self.work_order_row_inner(db, auth, row["id"].as_str().unwrap_or_default())?;
+        self.work_order_view_inner(db, auth, &row)
+    }
+    fn complete_work_order_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        payload: &Value,
+    ) -> R<Value> {
+        self.require_production(db, auth)?;
+        let row = self.work_order_row_inner(
+            db,
+            auth,
+            payload["workOrderId"].as_str().unwrap_or_default(),
+        )?;
+        if row["status"].as_str() != Some("issued") {
+            return err(
+                409,
+                "工单还没有领料，先领料再完工（状态须为 issued）",
+            );
+        }
+        let wo_id = row["id"].as_str().unwrap_or_default().to_string();
+        let wo_no = row["work_order_no"].as_str().unwrap_or_default().to_string();
+        let completed = payload["completedMilli"].as_i64().unwrap_or(0);
+        if completed <= 0 {
+            return err(400, "completed qty must be positive");
+        }
+        // Material cost is what was ACTUALLY issued (not the BOM plan),
+        // priced at the issue-time unit-cost snapshots.
+        let issued = self.issued_totals_inner(db, auth, &wo_id)?;
+        let materials: i64 = issued
+            .iter()
+            .map(|i| i["costCents"].as_i64().unwrap_or(0))
+            .sum();
+        let labor = row["labor_cents"].as_i64().unwrap_or(0);
+        let overhead = row["overhead_cents"].as_i64().unwrap_or(0);
+        let total = materials + labor + overhead;
+        let unit_cost = (total * 1000 + completed / 2) / completed;
+        let finished_id = row["finished_sku_id"].as_str().unwrap_or_default();
+        let wid = row["finished_warehouse_id"]
+            .as_str()
+            .map(|s| s.to_string())
+            .or_else(|| {
+                self.default_warehouse_for_sku_inner(db, auth, finished_id)
+                    .ok()
+                    .flatten()
+            })
+            .ok_or_else(|| CoreError(400, "no finished-goods warehouse".into()))?;
+        self.move_stock(
+            db,
+            auth,
+            finished_id,
+            &wid,
+            Bucket::OnHand,
+            Qty(completed),
+            "production_in",
+            Some(&wo_id),
+            Some(&format!("工单 {wo_no} 完工入库")),
+            None,
+        )?;
+        // Completion writes the finished SKU's cost basis (contract §2).
+        self.set_sku_cost_inner(db, auth, finished_id, unit_cost, &format!("work_order:{wo_no}"))?;
+        db.execute(
+            "UPDATE work_orders SET status='completed', completed_milli=?, \
+             materials_cost_cents=?, total_cost_cents=?, unit_cost_cents=?, \
+             completed_at=?, updated_at=? WHERE id=? AND tenant_id=?",
+            params![completed, materials, total, unit_cost, now(), now(), wo_id, auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "work_order.complete",
+            "work_order",
+            &wo_id,
+            Some(&json!({"workOrderNo": wo_no, "materialsCostCents": materials,
+                "laborCents": labor, "overheadCents": overhead,
+                "totalCostCents": total, "unitCostCents": unit_cost})),
+        );
+        let row = self.work_order_row_inner(db, auth, &wo_id)?;
+        self.work_order_view_inner(db, auth, &row)
+    }
+    fn cancel_work_order_inner(&self, db: &Connection, auth: &Auth, payload: &Value) -> R<Value> {
+        self.require_production(db, auth)?;
+        let row = self.work_order_row_inner(
+            db,
+            auth,
+            payload["workOrderId"].as_str().unwrap_or_default(),
+        )?;
+        let status = row["status"].as_str().unwrap_or_default();
+        match status {
+            "draft" | "open" => {}
+            "issued" => {
+                return err(409, "工单已领料，不能直接取消；已领物料请按损耗或调账处理")
+            }
+            other => return err(409, format!("work order is {other}; cannot cancel")),
+        }
+        db.execute(
+            "UPDATE work_orders SET status='cancelled', updated_at=? WHERE id=? AND tenant_id=?",
+            params![now(), row["id"].as_str().unwrap_or_default(), auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "work_order.cancel",
+            "work_order",
+            row["id"].as_str().unwrap_or_default(),
+            Some(&json!({"workOrderNo": row["work_order_no"]})),
+        );
+        let row = self.work_order_row_inner(db, auth, row["id"].as_str().unwrap_or_default())?;
+        self.work_order_view_inner(db, auth, &row)
+    }
+
+    // ---------- scrap ----------
+    fn record_scrap_inner(&self, db: &Connection, auth: &Auth, payload: &Value) -> R<Value> {
+        self.require_production(db, auth)?;
+        let sku_id = payload["skuId"].as_str().unwrap_or_default();
+        let sku = self.get_sku_inner(db, auth, sku_id)?;
+        let qty = payload["qtyMilli"].as_i64().unwrap_or(0);
+        if qty <= 0 {
+            return err(400, "scrap qty must be positive");
+        }
+        let wid = payload["warehouseId"]
+            .as_str()
+            .map(|s| s.to_string())
+            .or_else(|| self.default_warehouse_for_sku_inner(db, auth, sku_id).ok().flatten())
+            .ok_or_else(|| CoreError(400, "no warehouse for scrap".into()))?;
+        let unit_cost = self.unit_cost_cents_inner(db, auth, sku_id)?.unwrap_or(0);
+        let cost = qty * unit_cost / 1000;
+        let reason = payload["reason"].as_str().unwrap_or("生产损耗");
+        let wo_ref = payload["workOrderId"].as_str().map(|s| s.to_string());
+        if let Some(w) = &wo_ref {
+            self.work_order_row_inner(db, auth, w)?;
+        }
+        self.move_stock(
+            db,
+            auth,
+            sku_id,
+            &wid,
+            Bucket::OnHand,
+            Qty(-qty),
+            "production_scrap",
+            wo_ref.as_deref(),
+            Some(reason),
+            None,
+        )?;
+        let sid = id();
+        db.execute(
+            "INSERT INTO scrap_records VALUES (?,?,?,?,?,?,?,?,?)",
+            params![sid, auth.tenant_id, sku_id, wid, wo_ref, qty, cost, reason, now()],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "production.scrap",
+            "sku",
+            sku_id,
+            Some(&json!({"qtyMilli": qty, "costCents": cost, "reason": reason})),
+        );
+        Ok(json!({"id": sid, "skuId": sku_id, "skuCode": sku["code"],
+            "qtyMilli": qty, "qty": Qty(qty).units(), "costCents": cost,
+            "unitCostCents": unit_cost, "reason": reason, "warehouseId": wid,
+            "workOrderId": wo_ref}))
+    }
+    pub fn list_scrap_records(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            let rows = self.all(
+                db,
+                "SELECT sr.*, s.code sku_code FROM scrap_records sr \
+                 JOIN skus s ON s.id=sr.sku_id WHERE sr.tenant_id=? \
+                 ORDER BY sr.created_at DESC, sr.rowid DESC",
+                &[&auth.tenant_id],
+            )?;
+            Ok(rows
+                .into_iter()
+                .map(|mut r| {
+                    r["qty"] = json!(Qty(r["qty_milli"].as_i64().unwrap_or(0)).units());
+                    r
+                })
+                .collect())
+        })
+    }
+
+    // ---------- work in progress ----------
+    fn wip_inner(&self, db: &Connection, auth: &Auth) -> R<Value> {
+        let rows = self.all(
+            db,
+            "SELECT * FROM work_orders WHERE tenant_id=? AND status IN ('draft','open','issued') \
+             ORDER BY created_at ASC, rowid ASC",
+            &[&auth.tenant_id],
+        )?;
+        let mut total: i64 = 0;
+        let mut out: Vec<Value> = Vec::new();
+        for r in &rows {
+            let v = self.work_order_view_inner(db, auth, r)?;
+            let wip = v["issuedMaterialsCostCents"].as_i64().unwrap_or(0)
+                + v["laborCents"].as_i64().unwrap_or(0)
+                + v["overheadCents"].as_i64().unwrap_or(0);
+            total += wip;
+            out.push(json!({"workOrderNo": v["workOrderNo"], "status": v["status"],
+                "finishedSkuCode": v["finishedSkuCode"], "plannedQty": v["plannedQty"],
+                "issuedMaterialsCostCents": v["issuedMaterialsCostCents"],
+                "laborCents": v["laborCents"], "overheadCents": v["overheadCents"],
+                "wipCents": wip}));
+        }
+        Ok(json!({"totalWipCents": total, "workOrders": out}))
+    }
+    pub fn work_in_progress(&self, auth: &Auth) -> R<Value> {
+        self.store.read(|db| {
+            self.require_production(db, auth)?;
+            self.wip_inner(db, auth)
+        })
+    }
+
+    // ---------- proposal preparation: gate + validate + enrich ----------
+    // Runs inside create_proposal_inner for every production type, so the
+    // stored payload is normalized (ids resolved, quantities in milli,
+    // BOM required lines snapshotted) no matter which surface proposed it.
+    fn prepare_production_proposal(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        ptype: &str,
+        payload: &Value,
+    ) -> R<Value> {
+        const PRODUCTION: [&str; 7] = [
+            "set_bom",
+            "create_work_order",
+            "issue_work_order",
+            "set_work_order_costs",
+            "complete_work_order",
+            "cancel_work_order",
+            "record_scrap",
+        ];
+        if !PRODUCTION.contains(&ptype) {
+            return Ok(payload.clone());
+        }
+        self.require_production(db, auth)?;
+        match ptype {
+            "set_bom" => {
+                let finished = self.resolve_sku_ref_inner(
+                    db,
+                    auth,
+                    &payload["finishedSkuId"],
+                    &payload["finishedSkuCode"],
+                )?;
+                let fid = finished["id"].as_str().unwrap_or_default().to_string();
+                let mut lines: Vec<Value> = Vec::new();
+                for l in payload["lines"].as_array().cloned().unwrap_or_default() {
+                    let m = self.resolve_sku_ref_inner(
+                        db,
+                        auth,
+                        &l["materialSkuId"],
+                        &l["materialSkuCode"],
+                    )?;
+                    if m["id"].as_str() == Some(fid.as_str()) {
+                        return err(400, "a finished sku cannot be its own material");
+                    }
+                    let per = Self::payload_qty_milli(&l, "qtyPerUnitMilli", "qtyPerUnit")
+                        .unwrap_or(0);
+                    if per <= 0 {
+                        return err(400, "bom line qty per unit must be positive");
+                    }
+                    lines.push(json!({"materialSkuId": m["id"],
+                        "materialSkuCode": m["code"], "qtyPerUnitMilli": per,
+                        "qtyPerUnit": Qty(per).units()}));
+                }
+                if lines.is_empty() {
+                    return err(400, "bom needs at least one material line");
+                }
+                Ok(json!({"finishedSkuId": fid, "finishedSkuCode": finished["code"],
+                    "lines": lines}))
+            }
+            "create_work_order" => {
+                let finished = self.resolve_sku_ref_inner(
+                    db,
+                    auth,
+                    &payload["finishedSkuId"],
+                    &payload["finishedSkuCode"],
+                )?;
+                let fid = finished["id"].as_str().unwrap_or_default().to_string();
+                let planned = Self::payload_qty_milli(payload, "plannedMilli", "qty")
+                    .unwrap_or(0);
+                if planned <= 0 {
+                    return err(400, "work order planned qty must be positive");
+                }
+                let bom = self.get_bom_inner(db, auth, &fid)?.ok_or_else(|| {
+                    CoreError(
+                        400,
+                        format!(
+                            "成品「{}」还没有配方，请先建配方",
+                            finished["code"].as_str().unwrap_or_default()
+                        ),
+                    )
+                })?;
+                if bom["lines"].as_array().map(|a| a.is_empty()).unwrap_or(true) {
+                    return err(400, "配方为空，请先建配方");
+                }
+                let mat_wh = payload["materialWarehouseId"]
+                    .as_str()
+                    .map(|s| s.to_string());
+                let mut required: Vec<Value> = Vec::new();
+                for l in bom["lines"].as_array().cloned().unwrap_or_default() {
+                    let per = l["qtyPerUnitMilli"].as_i64().unwrap_or(0);
+                    let mid = l["materialSkuId"].as_str().unwrap_or_default();
+                    let wid = mat_wh
+                        .clone()
+                        .or_else(|| {
+                            self.default_warehouse_for_sku_inner(db, auth, mid)
+                                .ok()
+                                .flatten()
+                        })
+                        .ok_or_else(|| CoreError(400, "no warehouse for materials".into()))?;
+                    required.push(json!({"materialSkuId": mid,
+                        "materialSkuCode": l["materialSkuCode"], "unit": l["unit"],
+                        "qtyPerUnitMilli": per, "requiredMilli": per * planned / 1000,
+                        "requiredQty": Qty(per * planned / 1000).units(),
+                        "warehouseId": wid}));
+                }
+                let fin_wh = payload["finishedWarehouseId"]
+                    .as_str()
+                    .map(|s| s.to_string())
+                    .or_else(|| {
+                        self.default_warehouse_for_sku_inner(db, auth, &fid)
+                            .ok()
+                            .flatten()
+                    })
+                    .ok_or_else(|| CoreError(400, "no finished-goods warehouse".into()))?;
+                Ok(json!({"finishedSkuId": fid, "finishedSkuCode": finished["code"],
+                    "qty": Qty(planned).units(), "plannedMilli": planned,
+                    "requiredLines": required,
+                    "materialWarehouseId": mat_wh, "finishedWarehouseId": fin_wh}))
+            }
+            "issue_work_order" => {
+                let row = self.work_order_row_inner(
+                    db,
+                    auth,
+                    payload["workOrderId"]
+                        .as_str()
+                        .or_else(|| payload["workOrderNo"].as_str())
+                        .unwrap_or_default(),
+                )?;
+                let status = row["status"].as_str().unwrap_or_default();
+                if !matches!(status, "draft" | "open" | "issued") {
+                    return err(
+                        409,
+                        format!("work order cannot issue materials from status {status}"),
+                    );
+                }
+                // Actuals keyed by material; anything not mentioned is
+                // issued at the BOM-planned quantity.
+                let mut actuals: std::collections::HashMap<String, i64> =
+                    std::collections::HashMap::new();
+                for l in payload["lines"].as_array().cloned().unwrap_or_default() {
+                    let m = self.resolve_sku_ref_inner(
+                        db,
+                        auth,
+                        &l["materialSkuId"],
+                        &l["materialSkuCode"],
+                    )?;
+                    let q = Self::payload_qty_milli(&l, "issuedMilli", "qty").unwrap_or(0);
+                    if q < 0 {
+                        return err(400, "issued qty must not be negative");
+                    }
+                    actuals.insert(
+                        m["id"].as_str().unwrap_or_default().to_string(),
+                        q,
+                    );
+                }
+                let required: Vec<Value> =
+                    serde_json::from_str(row["required_lines"].as_str().unwrap_or("[]"))
+                        .unwrap_or_default();
+                let mut lines: Vec<Value> = Vec::new();
+                let mut seen: Vec<String> = Vec::new();
+                for r in &required {
+                    let mid = r["materialSkuId"].as_str().unwrap_or_default().to_string();
+                    let planned_r = r["requiredMilli"].as_i64().unwrap_or(0);
+                    let issued = actuals.get(&mid).copied().unwrap_or(planned_r);
+                    seen.push(mid.clone());
+                    lines.push(json!({"materialSkuId": mid,
+                        "materialSkuCode": r["materialSkuCode"],
+                        "plannedMilli": planned_r, "issuedMilli": issued,
+                        "warehouseId": r["warehouseId"]}));
+                }
+                for (mid, q) in &actuals {
+                    if !seen.contains(mid) {
+                        let m = self.get_sku_inner(db, auth, mid)?;
+                        let wid = self
+                            .default_warehouse_for_sku_inner(db, auth, mid)?
+                            .ok_or_else(|| CoreError(400, "no warehouse for materials".into()))?;
+                        lines.push(json!({"materialSkuId": mid,
+                            "materialSkuCode": m["code"], "plannedMilli": 0,
+                            "issuedMilli": q, "warehouseId": wid}));
+                    }
+                }
+                Ok(json!({"workOrderId": row["id"], "workOrderNo": row["work_order_no"],
+                    "lines": lines}))
+            }
+            "set_work_order_costs" => {
+                let row = self.work_order_row_inner(
+                    db,
+                    auth,
+                    payload["workOrderId"]
+                        .as_str()
+                        .or_else(|| payload["workOrderNo"].as_str())
+                        .unwrap_or_default(),
+                )?;
+                let labor = payload["laborCents"].as_i64().or_else(|| {
+                    payload["labor"].as_f64().map(|d| Money::from_dollars(d).0)
+                });
+                let overhead = payload["overheadCents"].as_i64().or_else(|| {
+                    payload["overhead"].as_f64().map(|d| Money::from_dollars(d).0)
+                });
+                if labor.is_none() && overhead.is_none() {
+                    return err(400, "give labor and/or overhead amounts");
+                }
+                if labor.unwrap_or(0) < 0 || overhead.unwrap_or(0) < 0 {
+                    return err(400, "work order costs must not be negative");
+                }
+                let mut out = json!({"workOrderId": row["id"],
+                    "workOrderNo": row["work_order_no"]});
+                if let Some(v) = labor {
+                    out["laborCents"] = json!(v);
+                }
+                if let Some(v) = overhead {
+                    out["overheadCents"] = json!(v);
+                }
+                Ok(out)
+            }
+            "complete_work_order" => {
+                let row = self.work_order_row_inner(
+                    db,
+                    auth,
+                    payload["workOrderId"]
+                        .as_str()
+                        .or_else(|| payload["workOrderNo"].as_str())
+                        .unwrap_or_default(),
+                )?;
+                if row["status"].as_str() != Some("issued") {
+                    return err(409, "工单还没有领料，先领料再完工（状态须为 issued）");
+                }
+                let completed = Self::payload_qty_milli(payload, "completedMilli", "completedQty")
+                    .unwrap_or_else(|| row["planned_milli"].as_i64().unwrap_or(0));
+                if completed <= 0 {
+                    return err(400, "completed qty must be positive");
+                }
+                Ok(json!({"workOrderId": row["id"], "workOrderNo": row["work_order_no"],
+                    "completedQty": Qty(completed).units(), "completedMilli": completed}))
+            }
+            "cancel_work_order" => {
+                let row = self.work_order_row_inner(
+                    db,
+                    auth,
+                    payload["workOrderId"]
+                        .as_str()
+                        .or_else(|| payload["workOrderNo"].as_str())
+                        .unwrap_or_default(),
+                )?;
+                Ok(json!({"workOrderId": row["id"], "workOrderNo": row["work_order_no"]}))
+            }
+            "record_scrap" => {
+                let sku = self.resolve_sku_ref_inner(db, auth, &payload["skuId"], &payload["skuCode"])?;
+                let qty = Self::payload_qty_milli(payload, "qtyMilli", "qty").unwrap_or(0);
+                if qty <= 0 {
+                    return err(400, "scrap qty must be positive");
+                }
+                let mut wo_id: Option<String> = None;
+                let mut wo_wh: Option<String> = None;
+                if let Some(w) = payload["workOrderId"]
+                    .as_str()
+                    .or_else(|| payload["workOrderNo"].as_str())
+                    .filter(|s| !s.is_empty())
+                {
+                    let row = self.work_order_row_inner(db, auth, w)?;
+                    wo_id = row["id"].as_str().map(|s| s.to_string());
+                    wo_wh = row["material_warehouse_id"].as_str().map(|s| s.to_string());
+                }
+                let wid = payload["warehouseId"]
+                    .as_str()
+                    .map(|s| s.to_string())
+                    .or(wo_wh)
+                    .or_else(|| {
+                        self.default_warehouse_for_sku_inner(
+                            db,
+                            auth,
+                            sku["id"].as_str().unwrap_or_default(),
+                        )
+                        .ok()
+                        .flatten()
+                    })
+                    .ok_or_else(|| CoreError(400, "no warehouse for scrap".into()))?;
+                Ok(json!({"skuId": sku["id"], "skuCode": sku["code"],
+                    "qty": Qty(qty).units(), "qtyMilli": qty, "warehouseId": wid,
+                    "reason": payload["reason"].as_str().unwrap_or("生产损耗"),
+                    "workOrderId": wo_id}))
+            }
+            _ => Ok(payload.clone()),
+        }
+    }
+
+    // ---------- daily close: production segment + line costs ----------
+    fn close_order_lines_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        oid: &str,
+    ) -> R<Vec<Value>> {
+        let rows = self.all(
+            db,
+            "SELECT ol.sku_id, ol.qty_milli, s.code sku_code FROM order_lines ol \
+             JOIN skus s ON s.id=ol.sku_id WHERE ol.order_id=? AND ol.tenant_id=? \
+             ORDER BY s.code",
+            &[&oid, &auth.tenant_id],
+        )?;
+        let mut out: Vec<Value> = Vec::new();
+        for r in rows {
+            let qty = r["qty_milli"].as_i64().unwrap_or(0);
+            // Finished-goods COGS for Books: qty x the SKU's cost basis.
+            // SKUs without a cost basis keep line_cost_cents null (the
+            // contract's "empty/default for non-production sources").
+            let line_cost = match self.unit_cost_cents_inner(
+                db,
+                auth,
+                r["sku_id"].as_str().unwrap_or_default(),
+            )? {
+                Some(c) => json!(qty * c / 1000),
+                None => Value::Null,
+            };
+            out.push(json!({"sku_code": r["sku_code"], "qty": Qty(qty).units(),
+                "line_cost_cents": line_cost}));
+        }
+        Ok(out)
+    }
+    fn daily_close_production_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        date: &str,
+        offset_min: i64,
+    ) -> R<Value> {
+        let wos = self.all(
+            db,
+            "SELECT * FROM work_orders WHERE tenant_id=? AND status='completed' \
+             ORDER BY completed_at ASC, rowid ASC",
+            &[&auth.tenant_id],
+        )?;
+        let mut completed: Vec<Value> = Vec::new();
+        for w in &wos {
+            if local_date(w["completed_at"].as_str().unwrap_or_default(), offset_min).as_deref()
+                != Some(date)
+            {
+                continue;
+            }
+            let view = self.work_order_view_inner(db, auth, w)?;
+            let (m, l, o, t) = (
+                view["materialsCostCents"].as_i64().unwrap_or(0),
+                view["laborCents"].as_i64().unwrap_or(0),
+                view["overheadCents"].as_i64().unwrap_or(0),
+                view["totalCostCents"].as_i64().unwrap_or(0),
+            );
+            // Same reconciliation style as the order segments above: a
+            // work order whose cost parts do not add up fails the build.
+            if m + l + o != t {
+                return err(
+                    422,
+                    format!(
+                        "work order {} costs do not add up: materials {m} + labor {l} + overhead {o} != total {t}",
+                        view["workOrderNo"].as_str().unwrap_or_default()
+                    ),
+                );
+            }
+            completed.push(json!({"work_order_no": view["workOrderNo"],
+                "finished_sku_code": view["finishedSkuCode"],
+                "qty": view["completedQty"], "materials_cost_cents": m,
+                "labor_cents": l, "overhead_cents": o, "total_cost_cents": t,
+                "unit_cost_cents": view["unitCostCents"]}));
+        }
+        let scraps = self.all(
+            db,
+            "SELECT sr.*, s.code sku_code FROM scrap_records sr \
+             JOIN skus s ON s.id=sr.sku_id WHERE sr.tenant_id=? \
+             ORDER BY sr.created_at ASC, sr.rowid ASC",
+            &[&auth.tenant_id],
+        )?;
+        let mut scrap: Vec<Value> = Vec::new();
+        for s in &scraps {
+            if local_date(s["created_at"].as_str().unwrap_or_default(), offset_min).as_deref()
+                != Some(date)
+            {
+                continue;
+            }
+            scrap.push(json!({"sku_code": s["sku_code"],
+                "qty": Qty(s["qty_milli"].as_i64().unwrap_or(0)).units(),
+                "cost_cents": s["cost_cents"], "reason": s["reason"]}));
+        }
+        Ok(json!({"completed": completed, "scrap": scrap}))
     }
 }
