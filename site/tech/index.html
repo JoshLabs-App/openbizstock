@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenBizStock — For technical staff</title><meta name="description" content="OpenBizStock developer details: GitHub, MCP, API, Rust, SQLite, AGPL-3.0, checksums.">
+<style>body{margin:0;font:16px/1.7 -apple-system,"Segoe UI",sans-serif;color:#101828}.wrap{max-width:860px;margin:0 auto;padding:24px 20px 60px}a{color:#4e4bd6}code{background:#f6f4fc;padding:2px 6px;border-radius:6px}pre{background:#101828;color:#e6e2f5;padding:16px;border-radius:12px;overflow:auto}</style><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1E1E5E">
+<style>
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Bold.woff2') format('woff2');font-weight:501 900;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+body{font-family:'CX Digits',-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif!important;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body><div class="wrap">
+<p><a href="/">← Back to the owner page</a> · <a href="/zh/tech/">中文技术人员页</a></p>
+<h1>For technical staff</h1>
+<p>Owners do not need this page. Everything technical lives here.</p>
+<h2>Source &amp; licence</h2>
+<p>GitHub: <a href="https://github.com/JoshLabs-App/openbizstock">github.com/JoshLabs-App/openbizstock</a> · Licence AGPL-3.0 · Rust kernel, single binary, SQLite storage (append-only stock ledger).</p>
+<h2>Downloads &amp; checksums</h2>
+<ul>
+<li><a href="/download/windows">OpenBizStock-Windows.zip</a></li>
+<li><a href="/download/mac">OpenBizStock-Mac.zip</a> (Apple Silicon)</li>
+<li><a href="/download/android">OpenBizStock-Android.apk</a> (trial/debug signing)</li>
+<li><a href="/download/linux">OpenBizStock-Linux.tar.gz</a></li>
+<li>SHA256SUMS.txt is attached to each GitHub Release for verification.</li>
+</ul>
+<h2>Command line</h2>
+<pre>./openbizstock demo    # reset + seed fictional demo data, prints admin link
+./openbizstock seed    # seed demo data
+./openbizstock serve   # REST API + admin console on :8787
+./openbizstock mcp     # MCP server over stdio</pre>
+<h2>MCP &amp; API</h2>
+<p>MCP server (rmcp, stdio) with six read/propose tools: <code>search_items</code>, <code>get_availability</code>, <code>get_order</code>, <code>list_proposals</code>, <code>propose_order</code>, <code>propose_stock_adjustment</code>. Confirmation is never in MCP — a human confirms in the admin console. Tokens are bound to tenant + user + scope; AI tokens default to read + propose only. REST API is the source of truth; MCP is a thin adapter over the same logic. Docker: <code>docker run -p 8787:8787 -v obs-data:/data ghcr.io/joshlabs-app/openbizstock:latest</code></p>
+</div></body></html>

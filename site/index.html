@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBizStock — Muse / ChatGPT / Claude + inventory management, built-in AI</title>
+<meta name="keywords" content="Muse inventory,ChatGPT inventory,Claude inventory,AI inventory management,built-in AI,dealer ordering,replenishment">
+<meta name="description" content="Open-source, AI-native inventory & order management layer. Built-in AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Connect Muse, ChatGPT or Claude; runs on your own computer or phone.">
+<link rel="canonical" href="https://openbizstock.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://openbizstock.com/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenBizStock — Inventory software designed for AI, ready for robots">
+<meta property="og:description" content="Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run. Cut labour costs starting at 10% today, and be ready for the robot era.">
+<meta property="og:url" content="https://openbizstock.com/">
+<meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenBizStock","applicationCategory":"BusinessApplication","operatingSystem":"Linux, macOS, Windows","description":"Open-source, AI-native inventory and order management software with built-in AI; connects to Muse, ChatGPT and Claude.","url":"https://openbizstock.com/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+<style>
+:root{--ink:#101828;--mut:#475467;--acc:#4e4bd6;--bg:#fff;--soft:#f6f4fc;--line:#e4e0f2}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--acc)}
+nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:15px}
+.hero{padding:56px 0 40px;text-align:center}
+h1{font-size:clamp(30px,5.4vw,52px);line-height:1.15;margin:0 0 18px}
+.sub{font-size:clamp(16px,2.4vw,20px);color:var(--mut);max-width:780px;margin:0 auto 28px}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;margin:4px}
+.cta.ghost{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+.ladder{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:44px 0}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:24px}
+.big{font-size:40px;font-weight:800;color:var(--acc)}
+section{padding:34px 0;border-top:1px solid var(--line)}
+h2{font-size:28px;margin:0 0 14px}h3{margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{background:#fff}
+code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:14px}
+pre{background:#101828;color:#e6e2f5;padding:18px;border-radius:12px;overflow:auto;font-size:14px}
+img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
+.cap{color:var(--mut);font-size:13px;text-align:center}
+footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--acc)}
+@media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}
+.dl .card{text-align:center}.dl a.cta{display:block;margin:10px 0 6px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+form.setup label{display:block;margin:10px 0 4px;font-weight:600}
+form.setup input,form.setup select{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
+@media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
+
+</style>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1E1E5E">
+<style>
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Bold.woff2') format('woff2');font-weight:501 900;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+body{font-family:'CX Digits',-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif!important;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">OpenBiz<span>Stock</span></div>
+<nav><a href="#ai">AI takeover</a><a href="#connect">Connect AI assistants</a><a href="#start">Start in three steps</a><a href="/tech/">Technical staff</a><a href="/zh/">中文</a></nav></header>
+
+<div class="hero">
+<h1>Muse / ChatGPT / Claude<br>+ inventory management</h1>
+<p class="sub">Legacy systems were built for people to operate, with no AI at all. OpenBizStock is built for AI to run — AI enters orders, reconciles, checks stock and plans replenishment; your team just confirms. Cut labour costs starting at 10% today, and be ready for the robot era. Open the software and AI asks what type of business you are and what problem you want solved first — then it configures the system for you.</p>
+<a class="cta" href="#download">Download (Windows / Mac / Android / Linux)</a>
+<a class="cta ghost" href="#setup">See the two ways to start</a>
+<p class="cap">On iPhone? No app needed for now: run it on a computer or Android, then open it in your iPhone browser to check stock and confirm.</p>
+<div class="ladder">
+<div class="card"><div class="big">10%</div><h3>Today: AI takes over the information layer</h3><p>Order entry, reconciliation, stock checks and follow-ups are done by AI. People only confirm. Labour costs start dropping from 10% (based on the share of staff time spent on this information work; varies by business — a target, not a promise).</p></div>
+<div class="card"><div class="big">90%</div><h3>Tomorrow: robots take over the physical layer</h3><p>Our software is built ready for robot takeover. When warehouse robots arrive, the stock ledger, shelf locations and confirm-before-booking rule are already what they need. (90% is the long-term vision, not a promise.)</p></div>
+</div>
+<img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock admin console with demo data">
+<p class="cap">Admin console, fictional demo data.</p>
+</div>
+
+<section id="ai"><h2>Built-in AI: just say what needs doing</h2>
+<p>The AI assistant is built in. Open Today and say it: create items and customers, place an order, record a payment, ask who still owes money. AI drafts, you confirm. Low stock, orders to ship and payments due are surfaced proactively. Forms still work offline, and you can also connect Muse, ChatGPT or Claude.</p>
+<div class="grid">
+<div class="card"><h3>Create by talking</h3><p>“New customer Wang.” “New item hinge, price 4.5, stock 800.” AI drafts, you confirm.</p></div>
+<div class="card"><h3>Orders and payments</h3><p>“Order 4 cabinets for Wang.” “Wang paid 500.” Receivables update automatically.</p></div>
+<div class="card"><h3>Proactive reminders</h3><p>To ship, to collect, running low: Today tells you what needs doing first.</p></div>
+<div class="card"><h3>AI remembers your habits</h3><p>Preferences, frequent customers and pricing habits live in your own customer archive and travel with export and sync. View, edit or delete them anytime; cloud AI retains no conversations or memory. Restart the app and AI still remembers the last task.</p></div>
+<div class="card"><h3>Books in sync</h3><p>Connect OpenBizBooks and payments sync to your books after your confirmation, never double-counted.</p></div>
+</div></section>
+
+<section><h2>What AI takes over</h2>
+<div class="grid">
+<div class="card"><h3>Order entry</h3><p>Designs, dealer orders and spreadsheets become structured order drafts, with stock, price and dimension conflicts flagged before booking.</p></div>
+<div class="card"><h3>Reconciliation</h3><p>Imported history is checked first: mismatched products, stale price lists and stock that does not add up are listed, not hidden.</p></div>
+<div class="card"><h3>Stock answers</h3><p>Not just “how many”, but “can we promise this order” — on hand minus reserved plus in transit, by warehouse.</p></div>
+<div class="card"><h3>Exceptions</h3><p>AI suggestions waiting for you, oversell risk and price problems land in one place for you to decide.</p></div>
+<div class="card"><h3>Replenishment (roadmap)</h3><p>Forecasting suggestions for standard parts are on the roadmap. Suggestions only, never automatic purchasing.</p></div>
+<div class="card"><h3>Human confirms</h3><p>AI can look and suggest, never decide for you. Nothing is booked until you approve, and every entry leaves a record.</p></div>
+</div></section>
+
+<section><h2>One entry for the boss: your AI assistant connects money and goods</h2>
+<p>Owners now run their business from their AI assistant — Muse, ChatGPT or Claude. OpenBizStock is the goods side of a family built to be asked, not clicked:</p>
+<div class="grid">
+<div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> — money</h3><p>Receivables, payables and cash. “How much does this dealer owe us?”</p></div>
+<div class="card"><h3>OpenBizStock — goods</h3><p>Inventory, how much you can still promise, orders and replenishment. “How much is still unshipped? Can we promise this order?”</p></div>
+<div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> — cabinet sales</h3><p>Design, catalogs and dealer ordering for the cabinet industry, the first industry edition on the generic model.</p></div>
+</div>
+<p>The cabinet edition comes first and in detail, on top of a generic version validated by real cabinet business. Other industries start generic and contact us for a custom edition.</p></section>
+
+<section id="connect"><h2>Connect Muse / ChatGPT / Claude — no tech knowledge needed</h2>
+<p>Built-in AI is the main event; connecting your usual AI assistant is a bonus. At the end of setup the software gives you one piece of connection info: tap copy, open your AI assistant, send it over, and you are connected. Connection is local, on your own computer or phone. You do not need to understand how it works or configure anything.</p>
+<div class="grid">
+<div class="card"><h3>Ask it about stock</h3><p>“How many of this cabinet can we still sell?” “Has that dealer's order shipped?” It checks your inventory and answers.</p></div>
+<div class="card"><h3>Let it suggest orders</h3><p>It can draft orders and suggest stock adjustments — suggestions only. You tap confirm here, and only then it counts.</p></div>
+<div class="card"><h3>It cannot touch your books</h3><p>Connected AI assistants can look and suggest; it cannot place orders, change stock or change prices for you. Every entry is recorded.</p></div>
+</div>
+<p>It can also connect with your other software — we will help you hook it up. Have technical staff? Details live on the <a href="/tech/">technical page</a> — owners do not need it.</p></section>
+
+
+<section id="download"><h2>Download (one click)</h2>
+<div class="dl">
+<div class="card"><h3>🪟 Windows</h3><a class="cta" href="/download/windows">Download for Windows</a><p class="cap">About 3 MB · download, unzip, double-click. <b>You will see a blue box: “Windows protected your PC.”</b> That is because we have not bought an expensive signing certificate yet — it is not a virus. Click “More info”, then “Run anyway”. Only do this for downloads from this site; never for files from elsewhere. Rather not click? <a href="#setup">We can install it for you / assisted setup</a></p></div>
+<div class="card"><h3>🍎 Mac</h3><a class="cta" href="/download/mac">Download for Mac</a><p class="cap">About 3 MB · Apple Silicon Macs only (M1/M2/M3/M4 — Apple menu → “About This Mac” says Apple chip). Unzip and follow the included start guide; if macOS says it cannot verify the developer, right-click the app, choose “Open”, then “Open” again — no Apple certificate yet, not a virus; only download from this site. <b>Older Intel Macs cannot run this package</b>: use the Windows/Android version, open the console in your phone browser (see iPhone below), or <a href="#setup">let us install it / assisted setup</a>.</p></div>
+<div class="card"><h3>🤖 Android</h3><a class="cta" href="/download/android">Download for Android</a><p class="cap">About 5 MB · tap the downloaded file to install. Your phone will ask about installing unknown apps: allow it, go back, tap Install; if Play Protect appears, tap “More details” → “Install anyway”. That is because we are not in an app store yet and use a trial signature — not a virus. <b>Only do this for downloads from this site; never install copies from elsewhere.</b> Full software on your phone, data stays on it. <a href="#setup">We can install it for you / assisted setup</a></p></div>
+<div class="card"><h3>🐧 Server edition</h3><a class="cta" href="/download/linux">Download server edition</a><p class="cap">About 3 MB · server edition, installed from the command line by technical staff. <b>Not comfortable with commands? Skip this one</b> — download the Windows / Mac / Android version above and just open it, or <a href="#setup">choose assisted setup</a> and we install it for you.</p></div>
+</div>
+<div class="card"><h3>📱 Using an iPhone</h3><p class="cap">No iPhone app yet, but you do not have to wait: install the software on your shop computer or an Android phone, connect your iPhone to the same WiFi, and open the console link the software shows you in Safari (replace “localhost” in the link with that computer’s local network address — not sure of the address? <a href="#setup">Assisted setup sets this up for you</a>). You can check stock and confirm AI suggestions. To use it like an app: in Safari tap Share → “Add to Home Screen” → “Add”; an icon appears on your home screen and opens straight into the console.</p></div>
+</section>
+<section id="setup"><h2>Two ways to start</h2>
+<div class="choice">
+<div class="card"><h3>Set it up yourself, use it now · Free</h3><p>Download, open, AI asks what type of business you are and what you need, then configures everything.</p><a class="cta" href="#download">Download</a></div>
+<div class="card"><h3>We configure it for you · US$199</h3><p>One-time setup fee. We charge because someone is accountable and the system lasts: AI learns your business, a real person configures it for your industry and walks your first order through. <b>Full refund if it cannot be made to work.</b> The US$199 credits toward future paid plans. Apply below first; we reply within <b>1 business day</b> and only send the payment link after confirming we can set you up — you pay nothing before that.</p><a class="cta" href="#setup-form">Apply (pay US$199 after we confirm)</a></div>
+</div>
+<form class="setup" id="setup-form">
+<label>Business type</label><select name="bizType" required><option>Brand</option><option>Dealer</option><option>Wholesale</option><option>Retail</option><option>Factory</option><option>Other</option></select>
+<label>Industry</label><input name="industry" required placeholder="e.g. cabinets, building materials, furniture">
+<label>Warehouses</label><select name="warehouses"><option>1</option><option>2</option><option>3+</option></select>
+<label>Where is your product data?</label><select name="goods"><option>Spreadsheet files</option><option>Another system</option><option>None yet</option><option>Demo data first</option></select>
+<label>Pricing</label><select name="pricing"><option>One price list</option><option>Dealer multipliers</option><option>Per-customer prices</option><option>Not sure</option></select>
+<label>What do you want to fix first?</label><input name="goal" required>
+<label>How do we reach you? (email or phone)</label><input name="contact" required>
+<label style="font-weight:400"><input type="checkbox" name="consent" required style="width:auto"> I agree you may contact me about configuring my system. My info is only used for that, never sold or shared, and I can ask for deletion anytime.</label>
+<button type="submit">Submit request (pay US$199 after we confirm)</button>
+<p id="setup-msg" class="cap"></p>
+</form>
+<script>
+document.getElementById('setup-form').addEventListener('submit',async e=>{e.preventDefault();
+const f=new FormData(e.target),d=Object.fromEntries(f.entries());d.consent=!!f.get('consent');d.source='website-en';
+const m=document.getElementById('setup-msg');m.textContent='Sending…';
+try{const r=await fetch('/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+if(!r.ok)throw new Error(r.status);m.textContent='Received. A real person replies within 1 business day; we send the payment link only after confirming we can set you up — nothing to pay before that. Full refund if it cannot be made to work; US$199 credits toward future plans.';e.target.reset();}
+catch(err){m.textContent='Failed, please try again.';}});
+</script>
+</section>
+<section id="trust"><h2>Why you can trust it</h2>
+<div class="grid">
+<div class="card"><h3>Code is public</h3><p>All software code is public, nothing to hide. Entry point on the <a href="/tech/">technical page</a>.</p></div>
+<div class="card"><h3>Your data stays yours</h3><p>Runs on your computer or phone. Export everything anytime, no lock-in.</p></div>
+<div class="card"><h3>AI proposes, you confirm</h3><p>AI can only look and suggest. Nothing counts without your approval, and every entry leaves a record.</p></div>
+<div class="card"><h3>Pricing, clearly</h3><p>Self-setup is free forever (open source). Assisted setup is US$199 one-time, full refund if it cannot be made to work, credited toward future paid plans.</p></div>
+<div class="card"><h3>Real humans</h3><p>Assisted setup is a real person replying within 1 business day.</p></div>
+</div></section>
+<section id="start"><h2>Start in three steps</h2>
+<ol>
+<li>Pick your computer or phone version above, download and open it.</li>
+<li>AI asks what type of business you are and what you need; answer, and it configures everything.</li>
+<li>Tap “copy connection info”, send it to your AI assistant (Muse / ChatGPT / Claude), and ask it about stock from then on.</li>
+</ol>
+<p>Open software, private stock: your inventory stays on your own machine. Next: CabinetX live sync and forecasting. Technical details on the <a href="/tech/">technical page</a>.</p></section>
+
+<footer>OpenBizStock — open-source inventory software designed for AI. Family: <a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/zh/">中文</a><p class="cap">Note: Muse, ChatGPT and Claude are trademarks of their respective owners. This software is not endorsed by or affiliated with any AI platform; connections are local, as described in the app.</p></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+D-DIN by Datto, Inc. / Monotype
+Source: https://github.com/amcchord/datto-d-din
+Revision: e199c8441e758d6e492cd01ef52c3c67ba4bae26
+Unmodified upstream WOFF2 files. License: OFL-1.1.txt
+
+CXDigits-Regular.woff2 and CXDigits-Bold.woff2 are numeric-only derivatives.
+Letters retain the site existing fonts. Added fractions, superscript/subscript and fullwidth digits use D-DIN outlines.
+Renamed under the OFL reserved-name requirement; same OFL-1.1.txt applies.
+Rebuild: python tools/build-numeric-fonts.py (fonttools[woff], brotli).

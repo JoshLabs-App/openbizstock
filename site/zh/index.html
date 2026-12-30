@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBizStock — Muse / ChatGPT / Claude + 库存管理，内置 AI 进销存</title>
+<meta name="description" content="Muse / ChatGPT / Claude + 库存管理：内置 AI 录单、对账、查货、备货，人只做确认；也可连接您常用的 AI 助手查库存。装在自己电脑或手机上，库存全私密。">
+<link rel="canonical" href="https://openbizstock.com/zh/">
+<link rel="alternate" hreflang="en" href="https://openbizstock.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OpenBizStock — Muse / ChatGPT / Claude + 库存管理，内置 AI 进销存">
+<meta name="keywords" content="Muse 库存管理,ChatGPT 进销存,Claude 库存,AI 进销存,AI 库存管理,内置 AI,经销商订货,备货">
+<meta property="og:description" content="内置 AI 的进销存：AI 录单、对账、查货、备货，人只做确认；也可连接 Muse、ChatGPT、Claude 等 AI 助手。省人员费用从 10% 开始，并为机器人时代做好准备。">
+<meta property="og:url" content="https://openbizstock.com/zh/">
+<meta property="og:image" content="https://openbizstock.com/assets/admin-demo.png">
+<style>
+:root{--ink:#101828;--mut:#475467;--acc:#4e4bd6;--soft:#f6f4fc;--line:#e4e0f2}
+*{box-sizing:border-box}body{margin:0;font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;color:var(--ink)}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:20px}.logo span{color:var(--acc)}
+nav a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:15px}
+.hero{padding:56px 0 40px;text-align:center}
+h1{font-size:clamp(30px,5.4vw,50px);line-height:1.25;margin:0 0 18px}
+.sub{font-size:clamp(16px,2.4vw,20px);color:var(--mut);max-width:780px;margin:0 auto 28px}
+.cta{display:inline-block;background:var(--acc);color:#fff;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:700;margin:4px}
+.cta.ghost{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}
+.ladder{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:44px 0;text-align:left}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:24px}
+.big{font-size:40px;font-weight:800;color:var(--acc)}
+section{padding:34px 0;border-top:1px solid var(--line)}
+h2{font-size:28px;margin:0 0 14px}h3{margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{background:#fff}
+code{background:var(--soft);padding:2px 6px;border-radius:6px;font-size:14px}
+pre{background:#101828;color:#e6e2f5;padding:18px;border-radius:12px;overflow:auto;font-size:14px}
+img.shot{width:100%;border:1px solid var(--line);border-radius:14px}
+.cap{color:var(--mut);font-size:13px;text-align:center}
+footer{padding:34px 0 48px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--acc)}
+@media(max-width:640px){.ladder{grid-template-columns:1fr}nav a{margin-left:10px}}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}
+.dl .card{text-align:center}
+.dl a.cta{display:block;margin:10px 0 6px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+form.setup label{display:block;margin:10px 0 4px;font-weight:600}
+form.setup input,form.setup select,form.setup textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+form.setup button{background:var(--acc);color:#fff;border:0;padding:13px 26px;border-radius:10px;font-weight:700;cursor:pointer;min-height:48px}
+@media(max-width:640px){.choice{grid-template-columns:1fr}.dl{grid-template-columns:1fr}}
+
+</style>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1E1E5E">
+<style>
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+@font-face{font-family:'CX Digits';src:url('/assets/fonts/CXDigits-Bold.woff2') format('woff2');font-weight:501 900;font-display:swap;unicode-range:U+0030-0039,U+00B2-00B3,U+00B9,U+00BC-00BE,U+2070,U+2074-2079,U+2080-2089,U+2150-215F,U+FF10-FF19,U+0024,U+0025,U+002B,U+002D,U+002E,U+002F,U+003A}
+body{font-family:'CX Digits',-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif!important;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">OpenBiz<span>Stock</span></div>
+<nav><a href="#ai">AI 接管</a><a href="#connect">连接 AI 助手</a><a href="#start">三步开始</a><a href="/zh/tech/">技术人员</a><a href="/">EN</a></nav></header>
+
+<div class="hero">
+<h1>Muse / ChatGPT / Claude<br>+ 库存管理</h1>
+<p class="sub">传统系统是为人操作设计的，根本没有 AI。OpenBizStock 从第一天起就为 AI 设计：AI 录单、对账、查货、备货，人只做确认。现在省人员费用从 10% 开始，并为机器人时代做好准备。软件内置 AI，打开就能说话办事；也可连接 Muse、ChatGPT、Claude 等您常用的 AI 助手查库存、拟订单。打开软件，AI 先问你是什么类型、要解决什么，然后替你把系统配好——从第一天起就是 AI 接管的软件。</p>
+<a class="cta" href="#download">下载（Windows / Mac / 安卓 / Linux）</a>
+<a class="cta ghost" href="#setup">看看两种开通方式</a>
+<p class="cap">用 iPhone？暂时不用装 App：软件装在电脑或安卓上，iPhone 浏览器打开就能看库存、点确认。</p>
+<div class="ladder">
+<div class="card"><div class="big">10%</div><h3>现在：AI 接管信息层</h3><p>录单、对账、查货、催单由 AI 做，人只确认。省人员费用从 10% 开始（口径：按这些信息工作占人员费用的比例估算，因业务而异，是目标不是承诺）。</p></div>
+<div class="card"><div class="big">90%</div><h3>未来：机器人接管物理层</h3><p>我们这种软件，是为机器人接管做好准备的。每件货的账、放在哪、还能答应多少、AI 建议你确认，正是机器人需要的账本。（90% 为长期愿景，非承诺。）</p></div>
+</div>
+<img class="shot" src="/assets/admin-demo.png" alt="OpenBizStock 管理台（演示数据）">
+<p class="cap">管理台截图，虚构演示数据。</p>
+</div>
+
+<section id="ai"><h2>内置 AI 自动化，打开就能说话办事</h2>
+<p>软件自带 AI 助手，不用另外装、不用懂技术。打开「今天」，直接说要办的事：新建货品和客户、给客户下单、登记收款、问谁还欠钱。AI 先起草，经您确认后生效；低库存、待发货、待收款，AI 主动提醒。没网时表单照常办理。也可以连接 Muse、ChatGPT、Claude 等 AI 助手问库存，两条路都通。</p>
+<div class="grid">
+<div class="card"><h3>说话建档</h3><p>“新建客户老王”“新建货品铰链，售价 4.5，库存 800”，AI 起草，你确认。</p></div>
+<div class="card"><h3>说话下单收款</h3><p>“给老王下单 4 件柜体”“收老王 500 元”，欠款清单自动更新。</p></div>
+<div class="card"><h3>AI 主动提醒</h3><p>待发货、待收款、快断货，每天打开先告诉你今天要办什么。</p></div>
+<div class="card"><h3>AI 记住您的习惯</h3><p>偏好、常用客户与价格习惯保存在您自己的客户档案中，随导出与同步迁移，可查看、修改或删除；云端 AI 不留存对话与记忆。重启软件，AI 仍记得上次事项。</p></div>
+<div class="card"><h3>与账本联动</h3><p>连接 OpenBizBooks 后，收款可同步记账，经您确认后同步，不重复记账。</p></div>
+</div></section>
+
+<section><h2>AI 接管什么</h2>
+<div class="grid">
+<div class="card"><h3>录单</h3><p>设计方案、经销商订单、表格变成订单草稿，缺货、价格过期、尺寸不合法先标出来。</p></div>
+<div class="card"><h3>对账</h3><p>历史数据导入先体检：商品对不上、价格表过期、库存对不平，先出清单再谈别的。</p></div>
+<div class="card"><h3>查货</h3><p>不是“库存是多少”，是“这单能不能答应”：在库减占用加在途，按仓库回答。</p></div>
+<div class="card"><h3>例外</h3><p>等你确认的 AI 建议、可能超卖、价格不对，集中在一处给你决定。</p></div>
+<div class="card"><h3>备货（路线图）</h3><p>标准件统计预测加回测报告在 v0.3 路线图。只给建议，永不自动采购。</p></div>
+<div class="card"><h3>人只确认</h3><p>AI 只能看和给建议，不能替你做决定。每一笔账都留底，错了有据可改。</p></div>
+</div></section>
+
+<section><h2>老板一个入口：AI 助手打通财务与货品</h2>
+<div class="grid">
+<div class="card"><h3><a href="https://openbizbooks.com">OpenBizBooks</a> 管钱</h3><p>欠款、应收应付、现金。“这个经销商欠多少钱？”</p></div>
+<div class="card"><h3>OpenBizStock 管货</h3><p>库存、还能答应多少、订单、备货。“还有多少货没发？这单能不能答应？”</p></div>
+<div class="card"><h3><a href="https://cabinetx.app">CabinetX</a> 橱柜销售</h3><p>设计、目录、经销商订货。橱柜行业版先行做细，建在通用模型上。</p></div>
+</div>
+<p>其他行业先用通用版，需要行业深度时联系我们做专用版。</p></section>
+
+<section id="connect"><h2>连接 Muse / ChatGPT / Claude，不用懂技术</h2>
+<p>内置 AI 是主卖点，打开就能用；连接您常用的 AI 助手是加分项。开通最后一步，软件给你一段连接信息：点一下复制，打开您的 AI 助手发给它，就连上了。目前为本机连接（在您自己的电脑或手机上连接），你不需要知道原理，也不用配任何东西。</p>
+<div class="grid">
+<div class="card"><h3>问它查货</h3><p>“这款柜体还能卖多少？”“这个经销商的货发了没？”它直接查你的库存回答。</p></div>
+<div class="card"><h3>让它建议下单</h3><p>它可以帮你拟订单、建议调账，但只是建议——你在这里点确认，才算数。</p></div>
+<div class="card"><h3>它动不了你的账</h3><p>连接的 AI 助手只能看和建议，不能替你下单、改库存、改价格。每一笔都有记录，随时可查。</p></div>
+</div>
+<p>也可以和你其他软件打通，我们帮你接。有技术人员？技术细节都在<a href="/zh/tech/">技术人员页</a>，老板不用看。</p></section>
+
+
+<section id="download"><h2>下载（点按钮直接下载）</h2>
+<div class="dl">
+<div class="card"><h3>🪟 Windows 版</h3><a class="cta" href="/download/windows">下载 Windows 版</a><p class="cap">约 3 MB · 下载后解压，双击打开。<b>会看到一个蓝色框“Windows 已保护你的电脑”</b>，这是因为我们还没买昂贵的签名证书，不是中毒。点框里的“更多信息”，再点“仍要运行”，就打开了。只从本官网下载就是安全的；别处下载的不要点。不敢点？<a href="#setup">找人帮装 / 专门配置</a></p></div>
+<div class="card"><h3>🍎 Mac 版</h3><a class="cta" href="/download/mac">下载 Mac 版</a><p class="cap">约 3 MB · 只支持苹果芯片 Mac（M1/M2/M3/M4：点左上角苹果标志→“关于本机”，写 Apple 芯片就是）。解压后按包内“开始使用”打开；系统若弹出“无法验证开发者”，右键点软件选“打开”，再点一次“打开”即可——还没买苹果签名证书，不是病毒，只从本官网下载。<b>老款 Intel 芯片 Mac 装不了这个包</b>：可用 Windows/安卓版，或手机浏览器打开管理台（见下 iPhone 办法），或<a href="#setup">找我们帮装 / 专门配置</a>。</p></div>
+<div class="card"><h3>🤖 安卓版</h3><a class="cta" href="/download/android">下载安卓版</a><p class="cap">约 5 MB · 下载后点开安装，手机会问“是否允许安装未知应用”：点“允许 / 设置里打开允许”，回来再点安装；若出现 Play 保护提示，点“更多详情”→“仍要安装”。这是因为还没上应用商店、用的试用签名，不是病毒——<b>只从本官网下载才这样点，别处下载的不要装</b>。打开就是完整软件，数据在手机里。不会装？<a href="#setup">找人帮装 / 专门配置</a></p></div>
+<div class="card"><h3>🐧 服务器版</h3><a class="cta" href="/download/linux">下载服务器版</a><p class="cap">约 3 MB · 给服务器用的版本，需要用命令行安装，请技术人员装。<b>不懂命令行不用这个</b>：下上面的 Windows / Mac / 安卓版，打开就能用；或<a href="#setup">专门配置</a>，我们帮你装好。</p></div>
+</div>
+<div class="card"><h3>📱 iPhone 怎么办</h3><p class="cap">iPhone 暂时没有 App，但不用等：先把软件装在店里的电脑或安卓手机上，iPhone 连同一个 WiFi，用 Safari 打开软件给你的管理台链接（把链接里的 localhost 换成那台电脑的局域网地址；不知道地址，<a href="#setup">专门配置时我们帮你弄好</a>），就能看库存、点确认 AI 建议。想像 App 一样用：在 Safari 点底部“分享”按钮 → “添加到主屏幕” → “添加”，桌面就多一个图标，点开即用。</p></div>
+</section>
+
+<section id="setup"><h2>两种开通方式，你选</h2>
+<div class="choice">
+<div class="card"><h3>自己配置，马上能用 · 免费</h3><p>开源自托管永远免费。下载打开软件，AI 先问你是什么类型、要解决什么，回答完自动配好，立即能用。</p><a class="cta" href="#download">去下载</a></div>
+<div class="card"><h3>让我们为你专门配置 · US$199</h3><p>一次性配置费 US$199。收配置费是因为有人负责、系统长久：AI 先了解你的情况，真人跟进，按你的行业配好，陪你跑通第一单。<b>配不好、跑不通，全额退。</b>199 还可抵扣以后付费版，早期用户不吃亏。先填下面申请，我们收到后 <b>1 个工作日内</b>联系你，确认能配好之后才发付款链接给你——确认前不用付一分钱。</p><a class="cta" href="#setup-form">填申请（确认后再付 US$199）</a></div>
+</div>
+<form class="setup" id="setup-form">
+<label>你是什么类型？</label><select name="bizType" required><option>品牌商</option><option>经销商</option><option>批发</option><option>零售</option><option>工厂</option><option>其他</option></select>
+<label>什么行业？</label><input name="industry" required placeholder="如：橱柜、建材、门窗、家具">
+<label>几个仓库？</label><select name="warehouses"><option>1 个</option><option>2 个</option><option>3 个以上</option></select>
+<label>商品从哪来？</label><select name="goods"><option>有表格文件</option><option>在别的系统里</option><option>还没有，要新建</option><option>先用演示数据体验</option></select>
+<label>价格怎么定？</label><select name="pricing"><option>统一价</option><option>经销商倍率</option><option>每个客户不同价</option><option>还不确定</option></select>
+<label>最想先解决什么？</label><input name="goal" required placeholder="如：查货准、少录单、备货不积压、经销商订货">
+<label>怎么联系你？（邮箱或电话）</label><input name="contact" required placeholder="我们只用它联系你配置的事">
+<label style="font-weight:400"><input type="checkbox" name="consent" required style="width:auto"> 我同意你们用上面信息联系我，为我配置系统。信息只用于配置，不卖不共享，我可随时要求删除。</label>
+<button type="submit">提交申请（确认后再付 US$199）</button>
+<p id="setup-msg" class="cap"></p>
+</form>
+<script>
+document.getElementById('setup-form').addEventListener('submit',async e=>{e.preventDefault();
+const f=new FormData(e.target),d=Object.fromEntries(f.entries());d.consent=!!f.get('consent');d.source='website-zh';
+const m=document.getElementById('setup-msg');m.textContent='提交中…';
+try{const r=await fetch('/setup-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+if(!r.ok)throw new Error(r.status);m.textContent='收到了。真人 1 个工作日内联系你，确认能配好之后才发付款链接；确认前不用付款。配不好全额退，199 可抵扣以后付费版。';e.target.reset();}
+catch(err){m.textContent='提交失败，请稍后再试。';}});
+</script>
+</section>
+
+<section id="trust"><h2>为什么可以信任</h2>
+<div class="grid">
+<div class="card"><h3>代码公开可查</h3><p>软件代码全部公开，没有后门可藏。入口在<a href="/zh/tech/">技术人员页</a>。</p></div>
+<div class="card"><h3>数据在你自己手里</h3><p>装在你的电脑或手机上，库存账不出你的机器。随时全量导出，不锁定，想走就走。</p></div>
+<div class="card"><h3>AI 建议，你确认</h3><p>AI 只能看和给建议，你点头才算数。每一笔账都留底，随时可查。</p></div>
+<div class="card"><h3>价格说清楚</h3><p>自己配置永远免费。专门配置 US$199 一次性，配不好全额退，可抵扣以后付费版。收钱是因为有人负责、系统长久。</p></div>
+<div class="card"><h3>真人跟进</h3><p>专门配置由真人联系你，1 个工作日内回复，不是机器人客服。</p></div>
+</div></section>
+<section id="start"><h2>三步开始</h2>
+<ol>
+<li>在上面下载区选你的电脑或手机版本，下载打开。</li>
+<li>AI 问你是什么类型、要解决什么，回答完自动配好。</li>
+<li>点“复制连接信息”，发给您的 AI 助手（Muse / ChatGPT / Claude），以后查货直接问它。</li>
+</ol>
+<p>软件全公开，库存全私密，账本留在你自己的机器上。接下来：CabinetX 真实同步、预测备货。技术细节见<a href="/zh/tech/">技术人员页</a>。</p></section>
+
+<footer>OpenBizStock — 为 AI 设计的开源进销存。家族：<a href="https://openbizbooks.com">OpenBizBooks</a> · <a href="https://cabinetx.app">CabinetX</a> · <a href="/">English</a><p class="cap">说明：Muse、ChatGPT、Claude 为各权利方商标；本软件与各 AI 平台无官方背书或合作关系，连接方式为本机连接，状态以软件内说明为准。</p></footer>
+</div>
+</body>
+</html>
