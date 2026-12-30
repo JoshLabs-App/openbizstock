@@ -1,0 +1,25 @@
+[package]
+name = "stock-server"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock single binary: HTTP API, rmcp MCP adapter, static admin UI."
+[[bin]]
+name = "openbizstock"
+path = "src/main.rs"
+[dependencies]
+stock-app = { path = "../stock-app" }
+stock-domain = { path = "../stock-domain" }
+stock-store-sqlite = { path = "../stock-store-sqlite" }
+stock-pack-cabinet = { path = "../stock-pack-cabinet" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+rmcp = { version = "3", features = ["server", "transport-io", "macros"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+[lints]
+workspace = true
+
+[dev-dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
