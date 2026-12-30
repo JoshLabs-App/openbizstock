@@ -4232,10 +4232,52 @@ impl<S: Store> Core<S> {
                 best = Some((on, wid));
             }
         }
+        let whs = self.list_warehouses_inner(db, auth)?;
+        if let Some((on, wid)) = &best {
+            if *on > 0 {
+                return Ok(Some(wid.clone()));
+            }
+        }
+        // No stock placement yet (e.g. a brand-new finished SKU that has
+        // never been stocked): the all-zero tie used to fall through to
+        // the first warehouse, so finished goods landed in the raw
+        // warehouse while the chat card said 「入成品仓」. Mirror the
+        // admin console's category -> warehouse-class placement instead:
+        // finished categories prefer a 成品/finished-named warehouse,
+        // any other categorised SKU prefers a 原料/raw-named one.
+        let cat = self
+            .one(
+                db,
+                "SELECT p.category category FROM skus s \
+                 JOIN products p ON p.id=s.product_id \
+                 WHERE s.id=? AND s.tenant_id=?",
+                &[&sku_id, &auth.tenant_id],
+            )?
+            .and_then(|r| {
+                r["category"]
+                    .as_str()
+                    .map(|s| s.to_string())
+                    .filter(|s| !s.is_empty())
+            });
+        if let Some(cat) = cat {
+            let finished = ["成品", "门板", "见光板", "台面", "线条", "柜体", "家具"]
+                .iter()
+                .any(|k| cat.contains(k));
+            let named = |w: &Value| -> bool {
+                let n = w["name"].as_str().unwrap_or_default();
+                if finished {
+                    n.contains("成品") || n.to_lowercase().contains("finished")
+                } else {
+                    n.contains("原料") || n.contains("材料") || n.to_lowercase().contains("raw")
+                }
+            };
+            if let Some(w) = whs.iter().find(|w| named(w)) {
+                return Ok(w["id"].as_str().map(|s| s.to_string()));
+            }
+        }
         if let Some((_, wid)) = best {
             return Ok(Some(wid));
         }
-        let whs = self.list_warehouses_inner(db, auth)?;
         Ok(whs
             .first()
             .and_then(|w| w["id"].as_str().map(|s| s.to_string())))

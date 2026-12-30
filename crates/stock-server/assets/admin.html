@@ -1583,9 +1583,13 @@ async function runIntent(it,text){
       const itemRef=(it.item&&typeof it.item==='object')?(it.item.code||it.item.name||''):it.item;
       let sku=findSku(itemRef||text);
       if(!sku&&/(它|这个|那款|刚才)/.test(text)&&sessCtx().sku) sku=findSku(sessCtx().sku);
-      if(sku){ sessCtx().sku=sku.code; const r=DATA.stock.find(x=>x.sku_id===sku.id);
-        aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+(r?r.on_hand:0)+
-          '，已被订单预留 '+(r?r.reserved:0)+'，可承诺 '+(r?r.committable:0)+'。'); }
+      if(sku){ sessCtx().sku=sku.code;
+        // 一个货品在多个仓都有库存行：必须跨仓汇总，只取第一行会把
+        // 放在其它仓的库存报成 0（双仓工厂实测：成品在成品仓、首行是原料仓）。
+        const rows=DATA.stock.filter(x=>x.sku_id===sku.id);
+        const sum=k=>rows.reduce((a,x)=>a+Number(x[k]||0),0);
+        aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+sum('on_hand')+
+          '，已被订单预留 '+sum('reserved')+'，可承诺 '+sum('committable')+'。'); }
       else aiSay('库存总览：共 '+DATA.stock.length+' 种货，可承诺 '+
         DATA.stock.reduce((a,r)=>a+Number(r.committable||0),0)+' 件。说货品名或编码可查单品。');
       break; }
