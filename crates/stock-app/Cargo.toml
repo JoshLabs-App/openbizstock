@@ -1,0 +1,15 @@
+[package]
+name = "stock-app"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock use cases: permissions, proposals, idempotency, audit, store interface."
+[dependencies]
+stock-domain = { path = "../stock-domain" }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+rand = "0.9"
+[lints]
+workspace = true

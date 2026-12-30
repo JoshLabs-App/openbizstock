@@ -1,0 +1,10 @@
+[package]
+name = "stock-domain"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock domain: money, quantity, order state machine, forecasting. Pure logic, no IO."
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+[lints]
+workspace = true

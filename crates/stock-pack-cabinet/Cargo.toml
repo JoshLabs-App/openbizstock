@@ -1,0 +1,12 @@
+[package]
+name = "stock-pack-cabinet"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock cabinet industry pack: door styles, breakdown, dealer pricing."
+[dependencies]
+stock-app = { path = "../stock-app" }
+stock-domain = { path = "../stock-domain" }
+serde_json = "1"
+[lints]
+workspace = true
