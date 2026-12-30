@@ -68,8 +68,12 @@ fn setup() -> (Core<SqliteStore>, Auth, String, String, Value) {
     core.confirm_order(&auth, po_id).unwrap();
     core.receive_order(&auth, po_id, None).unwrap();
     // 铰链： no purchase price -> manual fallback cost 1.50, opening stock.
-    core.update_sku(&auth, hinge["id"].as_str().unwrap(), &json!({"costCents": 150}))
-        .unwrap();
+    core.update_sku(
+        &auth,
+        hinge["id"].as_str().unwrap(),
+        &json!({"costCents": 150}),
+    )
+    .unwrap();
     core.adjust_stock(
         &auth,
         hinge["id"].as_str().unwrap(),
@@ -123,9 +127,7 @@ fn production_end_to_end_bom_work_order_costs_scrap_daily_close() {
         .unwrap();
     let req = p["payload"]["requiredLines"].as_array().unwrap().clone();
     let req_of = |code: &str| {
-        req.iter()
-            .find(|l| l["materialSkuCode"] == code)
-            .unwrap()["requiredQty"]
+        req.iter().find(|l| l["materialSkuCode"] == code).unwrap()["requiredQty"]
             .as_f64()
             .unwrap()
     };
@@ -134,7 +136,9 @@ fn production_end_to_end_bom_work_order_costs_scrap_daily_close() {
     assert_eq!(req_of("HINGE-2"), 40.0);
     // Not confirmed yet: no work order, no stock movement.
     assert!(core.list_work_orders(&auth, None).unwrap().is_empty());
-    let wo = core.decide_proposal(&auth, p["id"].as_str().unwrap(), true).unwrap()["result"]
+    let wo = core
+        .decide_proposal(&auth, p["id"].as_str().unwrap(), true)
+        .unwrap()["result"]
         .clone();
     let wo_id = wo["id"].as_str().unwrap().to_string();
     assert!(wo["workOrderNo"].as_str().unwrap().starts_with("WO-"));
@@ -199,7 +203,10 @@ fn production_end_to_end_bom_work_order_costs_scrap_daily_close() {
     assert_eq!(stock_of(&core, &auth, cab, &fin_wh), 20.0);
     let cost = core.sku_cost(&auth, cab).unwrap();
     assert_eq!(cost["unitCostCents"], 11950);
-    assert!(cost["source"].as_str().unwrap().starts_with("work_order:WO-"));
+    assert!(cost["source"]
+        .as_str()
+        .unwrap()
+        .starts_with("work_order:WO-"));
     assert_eq!(core.work_in_progress(&auth).unwrap()["totalWipCents"], 0);
 
     // 8) Sell 2 cabinets today; the daily close must carry the
@@ -235,10 +242,7 @@ fn production_end_to_end_bom_work_order_costs_scrap_daily_close() {
     assert_eq!(prod["scrap"][0]["sku_code"], "PLY-18");
     assert_eq!(prod["scrap"][0]["cost_cents"], 10000);
     let lines = payload["orders"][0]["lines"].as_array().unwrap();
-    let cab_line = lines
-        .iter()
-        .find(|l| l["sku_code"] == "CAB-01")
-        .unwrap();
+    let cab_line = lines.iter().find(|l| l["sku_code"] == "CAB-01").unwrap();
     assert_eq!(cab_line["line_cost_cents"], 23900); // 2 x 11950
 }
 

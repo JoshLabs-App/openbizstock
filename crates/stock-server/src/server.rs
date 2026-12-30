@@ -159,13 +159,22 @@ pub fn router(core: Core<SqliteStore>) -> Router {
             get(list_work_orders).post(propose_create_work_order),
         )
         .route("/api/work-orders/{id}", get(get_work_order))
-        .route("/api/work-orders/{id}/issue", post(propose_issue_work_order))
-        .route("/api/work-orders/{id}/costs", post(propose_work_order_costs))
+        .route(
+            "/api/work-orders/{id}/issue",
+            post(propose_issue_work_order),
+        )
+        .route(
+            "/api/work-orders/{id}/costs",
+            post(propose_work_order_costs),
+        )
         .route(
             "/api/work-orders/{id}/complete",
             post(propose_complete_work_order),
         )
-        .route("/api/work-orders/{id}/cancel", post(propose_cancel_work_order))
+        .route(
+            "/api/work-orders/{id}/cancel",
+            post(propose_cancel_work_order),
+        )
         .route("/api/production/wip", get(get_wip))
         .route(
             "/api/scrap-records",
