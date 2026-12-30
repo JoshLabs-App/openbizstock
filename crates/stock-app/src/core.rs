@@ -820,6 +820,35 @@ impl<S: Store> Core<S> {
         );
         Ok(json!({"id": wid, "name": name}))
     }
+    fn update_warehouse_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        warehouse_id: &str,
+        name: &str,
+    ) -> R<Value> {
+        let name = name.trim();
+        if name.is_empty() {
+            return err(400, "warehouse name must not be empty");
+        }
+        let n = db.execute(
+            "UPDATE warehouses SET name=? WHERE id=? AND tenant_id=?",
+            params![name, warehouse_id, auth.tenant_id],
+        )?;
+        if n == 0 {
+            return err(404, "warehouse not found");
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "warehouse.rename",
+            "warehouse",
+            warehouse_id,
+            Some(&json!({"name": name})),
+        );
+        Ok(json!({"id": warehouse_id, "name": name}))
+    }
     pub fn list_warehouses(&self, auth: &Auth) -> R<Vec<Value>> {
         self.store.read(|db| self.list_warehouses_inner(db, auth))
     }
@@ -1225,11 +1254,29 @@ impl<S: Store> Core<S> {
             let _ = secs;
             slow_days
         };
-        for s in self.stock_inner(db, auth, None, None)? {
+        // Stock alerts are per-SKU across ALL warehouses: a SKU stocked in
+        // the raw-material warehouse must not alert as "out of stock" just
+        // because its (never stocked) finished-goods warehouse row is zero.
+        let rows = self.stock_inner(db, auth, None, None)?;
+        let mut per_sku: std::collections::BTreeMap<String, Value> = Default::default();
+        let mut totals: std::collections::BTreeMap<String, (f64, f64)> = Default::default();
+        for row in rows {
+            let key = row["sku_id"].as_str().unwrap_or_default().to_string();
+            per_sku.entry(key.clone()).or_insert_with(|| row.clone());
+            let t = totals.entry(key).or_default();
+            t.0 += row["available"].as_f64().unwrap_or(0.0);
+            t.1 += row["on_hand"].as_f64().unwrap_or(0.0);
+        }
+        for s in per_sku.into_values() {
             let sku = self.get_sku_inner(db, auth, s["sku_id"].as_str().unwrap_or_default())?;
-            let available = s["available"].as_f64().unwrap_or(0.0);
-            let on_hand = s["on_hand"].as_f64().unwrap_or(0.0);
+            let (available, on_hand) = totals
+                .get(s["sku_id"].as_str().unwrap_or_default())
+                .copied()
+                .unwrap_or((0.0, 0.0));
             let reorder = Qty(sku["reorder_milli"].as_i64().unwrap_or(0)).units();
+            let mut s = s;
+            s["available"] = json!(available);
+            s["on_hand"] = json!(on_hand);
             let mut push = |kind: &str, extra: Value| {
                 let mut a = s.clone();
                 a["type"] = json!(kind);
@@ -1242,7 +1289,9 @@ impl<S: Store> Core<S> {
             };
             if available <= 0.0 && (on_hand > 0.0 || reorder > 0.0) {
                 push("out_of_stock", json!({}));
-            } else if available <= reorder {
+            } else if reorder > 0.0 && available <= reorder {
+                // reorder=0 means "no safety line set": an empty row in a
+                // warehouse this SKU was never stocked in must not alert.
                 push("low_stock", json!({"reorder_point": reorder}));
             }
             if let Some(max) = sku["max_milli"].as_i64() {
@@ -2508,6 +2557,12 @@ impl<S: Store> Core<S> {
                 auth,
                 payload["orderId"].as_str().unwrap_or_default(),
                 payload["reason"].as_str().unwrap_or_default(),
+            ),
+            "update_warehouse" => self.update_warehouse_inner(
+                db,
+                auth,
+                payload["warehouseId"].as_str().unwrap_or_default(),
+                payload["name"].as_str().unwrap_or_default(),
             ),
             "update_sku" => self.update_sku_inner(
                 db,

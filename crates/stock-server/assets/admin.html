@@ -723,6 +723,9 @@ function obParse(key,raw){
 function obQueue(){
   const q=[]; if(!obAns.region) q.push('region');
   if(obAns.region&&!OB_PACKS[obAns.region]){ if(!obAns.currency)q.push('currency'); if(!obAns.tax)q.push('tax'); }
+  // 内置包税率未定（如加拿大各省税率不同，包里 taxRate=null）：必须追问税，
+  // 否则开通完成税率仍为空、taxVerified=false，老板以为配好了其实没配。
+  if(obAns.region&&OB_PACKS[obAns.region]&&OB_PACKS[obAns.region].taxRate===null&&!obAns.tax) q.push('tax');
   for(const k of ['bizType','industry','warehouses','goods','pricing','goal']) if(!obAns[k]) q.push(k);
   return q;
 }
@@ -733,9 +736,9 @@ function obProfile(){
   return {region:obAns.region,
     currency:pack?pack.currency:(obAns.currencyCode||null),
     currencyName:pack?pack.currencyName:(obAns.currencyName||obAns.currency||null),
-    taxName:pack?pack.taxName:(obAns.taxName||null),
-    taxRate:pack?pack.taxRate:(obAns.taxRate===undefined?null:obAns.taxRate),
-    taxVerified:!!pack&&pack.taxRate!==null,
+    taxName:(obAns.taxName||(pack?pack.taxName:null)),
+    taxRate:(obAns.taxRate!==undefined&&obAns.taxRate!==null)?obAns.taxRate:(pack?pack.taxRate:null),
+    taxVerified:obAns.taxRate!==undefined&&obAns.taxRate!==null?true:(!!pack&&pack.taxRate!==null),
     packSource:pack?'builtin':'draft-unverified',
     language:pack?pack.language:'中文',
     bizType:obAns.bizType,industry:obAns.industry,
@@ -1260,10 +1263,10 @@ async function handleAI(text,box,opts){
   // know yet (it used to file "set safety stock" as a memo and register an
   // employee as a dealer). Local-first for exactly these actions.
   let intent=localParse(text);
-  if(!['remember','forget','query_memory','briefing','reminder_pref',
+  if(!['remember','forget','query_memory','briefing','reminder_pref','query_alerts',
        'set_reorder','adjust_stock','create_purchase','create_user',
-       'update_profile','setup_integration','setup_books','daily_close_build',
-       'daily_close_send','confirm_order','receive_order'].includes(intent.action)){
+       'update_profile','rename_warehouse','setup_integration','setup_books','daily_close_build',
+       'daily_close_send','confirm_order','receive_order','ship_order'].includes(intent.action)){
     try{ const c=await cloudParse(text);
       if(c&&c.action&&c.action!=='unknown'){
         // Same action from both parsers: merge, cloud wins where it has a
@@ -1336,9 +1339,14 @@ function localParse(t){
     if(mu) return {action:'create_user',name:mu[1],role,roleLabel:role};
   }
   // 企业档案：店名/英文名/地址/电话/营业时间/税率，一句话可带多项
-  if(/店叫|店名|英文名|地址|电话|营业时间|税率|税是|税为/.test(t)){
+  if(/仓库/.test(t)&&/改名|改成|改叫|命名/.test(t)){
+    const nm=t.match(/(?:改名(?:叫|为)?|改成|改叫|命名为)\s*([^\s，,。]+)/);
+    const rf=t.split(/改名|改成|改叫|命名/)[0].replace(/^(把|将)/,'').trim();
+    if(nm) return {action:'rename_warehouse',ref:rf,name:nm[1]};
+  }
+  if(/店叫|店名|厂叫|厂名|公司名|公司叫|英文名|地址|电话|营业时间|税率|税是|税为/.test(t)){
     const patch={};
-    let mp=t.match(/店(?:名)?(?:叫|是)\s*([^\s，,。]+)/); if(mp) patch.storeName=mp[1];
+    let mp=t.match(/(?:店|厂|公司)(?:名)?(?:叫|是)\s*([^\s，,。]+)/); if(mp) patch.storeName=mp[1];
     mp=t.match(/英文名\s*([A-Za-z][A-Za-z0-9 &.'-]*[A-Za-z0-9])/); if(mp) patch.storeNameEn=mp[1].trim();
     mp=t.match(/地址(?:是|在)?\s*(\d+[\s\S]*?)(?=，(?:电话|早上|营业|每天)|。|$)/); if(mp) patch.address=mp[1].trim();
     mp=t.match(/电话\s*([0-9][0-9\- ]{6,}[0-9])/); if(mp) patch.phone=mp[1].trim();
@@ -1360,6 +1368,9 @@ function localParse(t){
   // 原先聊天没有入口，老板建完进货单只能去订单页点）
   if(/确认收货|货到了|收货入库|到货了/.test(t)) return {action:'receive_order'};
   if(/确认订单|确认下单|确认这张单/.test(t)) return {action:'confirm_order'};
+  // 发货出库：核心有 ship_order 提议，原先聊天没有入口，销售单确认后只能去订单页点
+  if(/发货|出货/.test(t)){ const pm=t.match(/(?:给|向)\s*([^\s，,。]+?)\s*(?:发货|出货)/);
+    return {action:'ship_order',partner:pm?pm[1]:''}; }
   // 进货：向供应商订货是进货单，不是卖货订单
   let mp2=t.match(/(?:向|跟|从)\s*([^\s，,。]+?)\s*(?:订购|订|进货|采购|进)\s*(\d+(?:\.\d+)?)\s*(?:件|袋|箱|个|瓶|包|盒)?\s*(.+)/);
   if(mp2) return {action:'create_purchase',partner:mp2[1],qty:Number(mp2[2]),item:mp2[3].trim()};
@@ -1391,7 +1402,7 @@ function localParse(t){
   m=t.match(/给\s*([^\s，,。]+?)\s*下单\s*(\d+(?:\.\d+)?)\s*件?\s*([^\s，,。]+)?/);
   if(m) return {action:'create_order',partner:m[1],qty:Number(m[2]),item:m[3]||''};
   if(/下单|建单|订单/.test(t)) return {action:'create_order',partner:'',qty:num?Number(num):null,item:t};
-  if(/断货|低库存|补货|提醒/.test(t)) return {action:'query_alerts'};
+  if(/断货|低库存|补货|提醒|快没了|快用完|不够用了|哪些.*缺|哪个.*缺/.test(t)) return {action:'query_alerts'};
   if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
   return {action:'unknown'};
 }
@@ -1511,6 +1522,13 @@ async function runIntent(it,text){
       await proposeAndConfirm(it.action,{orderId:o.id},
         (wantDraft?'确认订单：':'确认收货入库：')+(o.partner_name||'订单')+' '+(o.id||'').slice(0,8)+
         '，共 '+(o.lines?o.lines.length:0)+' 行，应付/应收 '+money(o.total||0)); break; }
+    case 'ship_order': {
+      let cand=DATA.orders.filter(o=>o.status==='confirmed'&&o.type!=='purchase');
+      if(it.partner){ const p=findPartner(it.partner); if(p) cand=cand.filter(o=>o.partner_id===p.id); }
+      if(!cand.length){ aiSay('没有已确认待发货的销售订单。'); break; }
+      const o=cand[cand.length-1];
+      await proposeAndConfirm('ship_order',{orderId:o.id},
+        '发货出库：'+(o.partner_name||'订单')+' '+(o.id||'').slice(0,8)+'，应收 '+money(o.total||0)); break; }
     case 'set_reorder': {
       const sku=findSku(it.item||text);
       if(!sku){ aiSay('没对上货品。请说清货品名或编码。'); break; }
@@ -1531,6 +1549,18 @@ async function runIntent(it,text){
       await proposeAndConfirm('adjust_stock',{skuId:sku.id,warehouseId:wh,delta,reason:it.reason||'对话调库存'},
         '调整库存：「'+(sku.product_name||sku.code)+'」'+(delta>0?'增加 ':'减少 ')+Math.abs(delta)+
         '（现在在库 '+(row?row.on_hand:0)+'，调整后 '+(Number(row?row.on_hand:0)+delta)+'）'); break; }
+    case 'rename_warehouse': {
+      try{
+        const ws=await api('/api/warehouses');
+        const cn={'一':1,'二':2,'两':2,'三':3,'四':4,'五':5};
+        let w=ws.find(x=>x.name===it.ref)||ws.find(x=>it.ref&&x.name.includes(it.ref));
+        if(!w){ const m=String(it.ref||'').match(/(\d+)/)||String(it.ref||'').match(/([一二两三四五])/);
+          const idx=m?(Number(m[1])||cn[m[1]]):null; if(idx) w=ws[idx-1]; }
+        if(!w){ aiSay('没对上仓库。现在的仓库有：'+ws.map(x=>x.name).join('、')+'。请说清要改哪个。'); break; }
+        await proposeAndConfirm('update_warehouse',{warehouseId:w.id,name:it.name},
+          '把仓库「'+w.name+'」改名为「'+it.name+'」');
+      }catch(e){ aiSay('改仓库名没成功：'+e.message); }
+      break; }
     case 'update_profile': {
       try{
         await api('/api/config-profile','POST',it.patch||{});
