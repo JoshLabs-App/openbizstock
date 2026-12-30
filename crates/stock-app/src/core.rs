@@ -1327,12 +1327,7 @@ impl<S: Store> Core<S> {
         self.store
             .write(|db| self.receive_inbound_order_inner(db, auth, slip))
     }
-    fn receive_inbound_order_inner(
-        &self,
-        db: &Connection,
-        auth: &Auth,
-        slip: &Value,
-    ) -> R<Value> {
+    fn receive_inbound_order_inner(&self, db: &Connection, auth: &Auth, slip: &Value) -> R<Value> {
         let order_no = slip["order_no"].as_str().unwrap_or_default();
         let store_id = slip["store_id"].as_str().unwrap_or_default();
         if order_no.is_empty() || store_id.is_empty() {
