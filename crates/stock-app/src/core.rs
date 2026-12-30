@@ -1314,6 +1314,178 @@ impl<S: Store> Core<S> {
         );
         self.get_order_inner(db, auth, &oid)
     }
+    // ---------- inbound: OpenBizMart order slips （标准出单表） ----------
+    /// Receive a standard OpenBizMart outbound slip as a completed sales
+    /// order, in ONE write transaction: idempotency check, order creation,
+    /// direct on-hand deduction per line, status -> completed. The slip
+    /// is already paid and sold on the Mart side, so stock leaves on_hand
+    /// immediately; the reserved bucket is never touched (Mart-side rule:
+    /// deduct on order, no holds/locks, matching how Mart deducts its own
+    /// count). A replay of the same (store_id, order_no) returns the
+    /// original order with `duplicate: true` and deducts nothing again.
+    pub fn receive_inbound_order(&self, auth: &Auth, slip: &Value) -> R<Value> {
+        self.store
+            .write(|db| self.receive_inbound_order_inner(db, auth, slip))
+    }
+    fn receive_inbound_order_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        slip: &Value,
+    ) -> R<Value> {
+        let order_no = slip["order_no"].as_str().unwrap_or_default();
+        let store_id = slip["store_id"].as_str().unwrap_or_default();
+        if order_no.is_empty() || store_id.is_empty() {
+            return err(400, "slip needs order_no and store_id");
+        }
+        if slip["payment"]["status"].as_str() != Some("paid") {
+            return err(400, "slip payment.status must be paid");
+        }
+        let items = slip["items"].as_array().cloned().unwrap_or_default();
+        if items.is_empty() {
+            return err(400, "slip needs at least one item");
+        }
+        // Amount integrity: line totals must add up to the subtotal, and
+        // subtotal + delivery + tax + tip must equal the charged total.
+        let cents = |v: &Value| v.as_i64().unwrap_or(0);
+        let line_sum: i64 = items.iter().map(|i| cents(&i["line_total_cents"])).sum();
+        let amounts = &slip["amounts"];
+        if line_sum != cents(&amounts["subtotal_cents"])
+            || line_sum
+                + cents(&amounts["delivery_fee_cents"])
+                + cents(&amounts["tax_cents"])
+                + cents(&amounts["tip_cents"])
+                != cents(&amounts["total_cents"])
+        {
+            return err(400, "slip amounts do not add up");
+        }
+        let idem = format!("mart:{store_id}:{order_no}");
+        if let Some(dup) = self.one(
+            db,
+            "SELECT id FROM orders WHERE tenant_id=? AND idempotency_key=?",
+            &[&auth.tenant_id, &idem],
+        )? {
+            let oid = dup["id"].as_str().unwrap_or_default().to_string();
+            let mut order = self.get_order_inner(db, auth, &oid)?;
+            order["duplicate"] = json!(true);
+            return Ok(order);
+        }
+        let warehouses = self.list_warehouses_inner(db, auth)?;
+        let warehouse_id = warehouses
+            .first()
+            .and_then(|w| w["id"].as_str())
+            .map(|x| x.to_string())
+            .ok_or_else(|| CoreError(400, "tenant has no warehouse to receive orders".into()))?;
+        // Resolve every line's SKU before writing anything, so an unknown
+        // SKU rejects the whole slip instead of half-importing it.
+        let mut lines = Vec::new();
+        for i in &items {
+            let code = i["sku"].as_str().unwrap_or_default();
+            let sku = self
+                .sku_by_code_inner(db, auth, code)
+                .map_err(|_| CoreError(400, format!("unknown sku in slip: {code}")))?;
+            let qty = i["qty"].as_f64().unwrap_or(0.0);
+            if qty <= 0.0 {
+                return err(400, format!("slip line {code} has non-positive qty"));
+            }
+            lines.push(json!({
+                "skuId": sku["id"], "qty": qty,
+                "unitPriceCents": i["unit_price_cents"],
+            }));
+        }
+        let customer = &slip["customer"];
+        let slot_txt = match slip["slot"].as_object() {
+            Some(s) => format!(
+                "{} {}-{}",
+                s.get("date").and_then(|v| v.as_str()).unwrap_or_default(),
+                s.get("start").and_then(|v| v.as_str()).unwrap_or_default(),
+                s.get("end").and_then(|v| v.as_str()).unwrap_or_default()
+            ),
+            None => "no slot".to_string(),
+        };
+        let note = format!(
+            "OpenBizMart {order_no} | {} | {} {} | {} | address: {} | substitutes: {} | pay {} {}",
+            slip["fulfillment"].as_str().unwrap_or_default(),
+            customer["name"].as_str().unwrap_or_default(),
+            customer["phone"].as_str().unwrap_or_default(),
+            slot_txt,
+            customer["address"].as_str().unwrap_or(""),
+            slip["accept_substitutes"],
+            slip["payment"]["provider"].as_str().unwrap_or_default(),
+            slip["payment"]["txn_id"].as_str().unwrap_or_default(),
+        );
+        let order = self.create_order_inner(
+            db,
+            auth,
+            &json!({
+                "type": "sales",
+                "warehouseId": warehouse_id,
+                "externalRef": order_no,
+                "idempotencyKey": idem,
+                "note": note,
+                "lines": lines,
+            }),
+        )?;
+        let oid = order["id"].as_str().unwrap_or_default().to_string();
+        for l in self.lines_of(db, auth, &oid)? {
+            if !self.is_stock_line(db, auth, &l) {
+                continue;
+            }
+            let qty = Qty(l["qty_milli"].as_i64().unwrap_or(0));
+            if qty.0 == 0 {
+                continue;
+            }
+            self.move_stock(
+                db,
+                auth,
+                l["sku_id"].as_str().unwrap_or_default(),
+                &warehouse_id,
+                Bucket::OnHand,
+                -qty,
+                "issue",
+                Some(&oid),
+                Some(&format!("OpenBizMart order {order_no}")),
+                None,
+            )?;
+        }
+        self.set_status(db, auth, &oid, OrderStatus::Completed)?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "order.inbound_mart",
+            "order",
+            &oid,
+            Some(&json!({"storeId": store_id, "orderNo": order_no, "slip": slip})),
+        );
+        let mut done = self.get_order_inner(db, auth, &oid)?;
+        done["duplicate"] = json!(false);
+        Ok(done)
+    }
+
+    /// Stock levels in the flat shape Mart's pullStock consumes:
+    /// [{sku, qty}] with on-hand units summed across the tenant's
+    /// warehouses (reserved / in-transit are not sellable counts there).
+    pub fn inbound_stock_levels(&self, auth: &Auth) -> R<Vec<Value>> {
+        self.store.read(|db| {
+            let rows = self.stock_inner(db, auth, None, None)?;
+            let mut by_sku: std::collections::HashMap<String, f64> =
+                std::collections::HashMap::new();
+            let mut order: Vec<String> = Vec::new();
+            for r in &rows {
+                let code = r["code"].as_str().unwrap_or_default().to_string();
+                if !by_sku.contains_key(&code) {
+                    order.push(code.clone());
+                }
+                *by_sku.entry(code).or_insert(0.0) += r["on_hand"].as_f64().unwrap_or(0.0);
+            }
+            Ok(order
+                .iter()
+                .map(|c| json!({"sku": c, "qty": by_sku[c]}))
+                .collect())
+        })
+    }
+
     pub fn get_order(&self, auth: &Auth, oid: &str) -> R<Value> {
         self.store.read(|db| self.get_order_inner(db, auth, oid))
     }
@@ -1921,6 +2093,38 @@ impl<S: Store> Core<S> {
         self.store
             .write(|db| self.create_proposal_inner(db, auth, ptype, payload, idempotency_key))
     }
+    /// Onboarding mutex: while a tenant has no config profile (onboarding
+    /// not completed), business proposals are refused at the core, so an
+    /// onboarding answer can never be captured by the AI command channel
+    /// and turned into an order / adjustment / payment proposal. This is
+    /// structural: it holds for the admin UI, the built-in AI and MCP
+    /// alike, because all of them go through create_proposal.
+    fn require_onboarded(&self, db: &Connection, auth: &Auth, ptype: &str) -> R<()> {
+        const BUSINESS: [&str; 6] = [
+            "create_order",
+            "adjust_stock",
+            "create_partner",
+            "create_item",
+            "record_payment",
+            "sync_books",
+        ];
+        if !BUSINESS.contains(&ptype) {
+            return Ok(());
+        }
+        let raw = self.setting_inner(db, auth, "config_profile")?;
+        let profile: Value = raw
+            .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+            .unwrap_or_else(|| json!({}));
+        let region = profile["region"].as_str().unwrap_or("");
+        if region.is_empty() {
+            return err(
+                409,
+                "onboarding incomplete: business proposals are closed until the config profile is confirmed",
+            );
+        }
+        Ok(())
+    }
+
     fn create_proposal_inner(
         &self,
         db: &Connection,
@@ -1929,6 +2133,7 @@ impl<S: Store> Core<S> {
         payload: &Value,
         idempotency_key: Option<&str>,
     ) -> R<Value> {
+        self.require_onboarded(db, auth, ptype)?;
         let content_hash = hash_key(&format!("{ptype}:{}", payload));
         if let Some(key) = idempotency_key {
             if let Some(dup) = self.one(
@@ -2040,6 +2245,9 @@ impl<S: Store> Core<S> {
             );
         }
         if approve {
+            // Same onboarding mutex on the confirm side: a pending business
+            // proposal must not post while onboarding is incomplete.
+            self.require_onboarded(db, auth, p["type"].as_str().unwrap_or_default())?;
             let expect = hash_key(&format!(
                 "{}:{}",
                 p["type"].as_str().unwrap_or_default(),

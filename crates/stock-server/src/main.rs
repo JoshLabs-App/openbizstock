@@ -152,6 +152,17 @@ fn seed_into(core: &Core<SqliteStore>) -> Option<serde_json::Value> {
             ],
         )
         .unwrap();
+    // The demo tenant stands for a business that finished onboarding:
+    // set its config profile first, because business proposals are
+    // refused while onboarding is incomplete (onboarding mutex).
+    core.set_config_profile(
+        &auth,
+        &json!({"region": "加拿大", "currency": "CAD", "currencyName": "加元",
+                "taxName": "GST/HST", "taxRate": null, "packSource": "demo",
+                "bizType": "经销商", "industry": "橱柜", "warehouseCount": 1,
+                "pricing": "经销商倍率", "goal": "查货准"}),
+    )
+    .unwrap();
     let box_sku = core.sku_by_code(&auth, "BOX-BASE-30").unwrap();
     let proposal = core
         .create_proposal(

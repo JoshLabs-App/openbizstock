@@ -27,6 +27,10 @@ fn setup() -> (Core<SqliteStore>, Auth, String, String) {
         "opening",
     )
     .unwrap();
+    // setup() stands for an onboarded tenant: business proposals are
+    // refused until a config profile exists (onboarding mutex).
+    core.set_config_profile(&auth, &json!({"region": "加拿大"}))
+        .unwrap();
     (
         core,
         auth,
@@ -447,4 +451,39 @@ fn ai_memory_lives_in_tenant_archive_and_exports() {
     assert!(core.delete_ai_memory(&auth2, &id).is_err());
     core.delete_ai_memory(&auth, &id).unwrap();
     assert_eq!(core.ai_memories(&auth).unwrap().len(), 1);
+}
+
+// Onboarding mutex (regression for the class of bug where an onboarding
+// answer is captured by the AI command channel and turned into a business
+// posting): while a tenant has no config profile, every business proposal
+// type must be refused at the core — for the UI, the built-in AI and MCP
+// alike, since all go through create_proposal. After onboarding completes
+// (profile confirmed), proposals work again.
+#[test]
+fn business_proposals_closed_until_onboarding_done() {
+    let core = Core::new(SqliteStore::open(":memory:").unwrap());
+    let t = core.create_tenant("New Co", "Boss", None).unwrap();
+    let auth = core.authenticate(t["apiKey"].as_str().unwrap()).unwrap();
+    for ptype in [
+        "create_order",
+        "adjust_stock",
+        "create_partner",
+        "create_item",
+        "record_payment",
+        "sync_books",
+    ] {
+        let r = core.create_proposal(&auth, ptype, &json!({"note": "2个"}), None);
+        assert!(r.is_err(), "{ptype} must be refused before onboarding");
+    }
+    assert_eq!(
+        core.list_proposals(&auth, Some("pending")).unwrap().len(),
+        0
+    );
+    // Onboarding completes: config profile confirmed.
+    core.set_config_profile(&auth, &json!({"region": "新加坡"}))
+        .unwrap();
+    let p = core
+        .create_proposal(&auth, "create_partner", &json!({"name": "老王"}), None)
+        .unwrap();
+    assert_eq!(p["status"], json!("pending"));
 }

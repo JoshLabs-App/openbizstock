@@ -109,9 +109,24 @@
  .ai-card{background:var(--brand);color:#fff;border-radius:8px;padding:16px;margin-bottom:12px}
  .ai-card h3{margin:0 0 4px;font-size:18px}
  .ai-card .muted{color:rgba(255,255,255,.82)}
- .ai-in{display:flex;gap:8px;margin-top:12px}
- .ai-in input{flex:1;margin:0;background:#fff}
- .ai-in button{flex:none;background:#fff;color:var(--deep);font-weight:700}
+ /* 对话栏：与 Muse 对话栏同规格单源组件（量测见 ui-reference/muse-chatbar/SPEC.md）
+    药丸形 高48 圆角24 底 #EDEDED；左 + 为快捷办理；右发送圆 Ø36 品牌蓝纯色 */
+ .chatbar{display:flex;align-items:center;gap:6px;background:#EDEDED;border-radius:24px;
+  height:48px;padding:6px;margin-top:12px;position:relative}
+ .chatbar input{flex:1;min-width:0;margin:0;background:transparent;border:0;outline:0;
+  font-size:16px;color:var(--ink);padding:0 2px;height:36px}
+ .chatbar input::placeholder{color:#8a8a8a}
+ .cb-plus{flex:none;width:36px;height:36px;min-height:36px;border-radius:50%;background:transparent;border:0;
+  font-size:23px;line-height:1;color:#3c4043;cursor:pointer;padding:0}
+ .cb-send{flex:none;width:36px;height:36px;min-height:36px;border-radius:50%;background:var(--brand);color:#fff;
+  border:0;font-size:17px;line-height:1;cursor:pointer;padding:0;transition:opacity .15s}
+ .sheet .ft .chatbar{margin-top:0;flex:1}
+ .cb-send:disabled{opacity:.35;cursor:default}
+ .cb-menu{position:absolute;left:6px;bottom:54px;background:#fff;border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 8px 28px rgba(20,16,40,.18);padding:6px;z-index:30;min-width:170px}
+ .cb-menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;
+  font-size:14px;color:var(--ink);border-radius:8px;cursor:pointer;min-height:38px}
+ .cb-menu button:active{background:#EDEDED}
  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
  .chips button{min-height:36px;padding:6px 12px;font-size:13px;background:rgba(255,255,255,.18);color:#fff;border-radius:99px}
  header .ai-btn{margin-left:auto;background:#fff;color:var(--deep);min-height:36px;padding:6px 14px;border-radius:99px;font-weight:700;font-size:14px}
@@ -154,8 +169,7 @@
   <div class="ai-card"><h3>AI 助理 · 替您管货</h3>
    <div class="muted">AI 自动处理，您确认即可。缺货、待发货、待收款，AI 会主动汇报；直接说明需办理事项即可。</div>
    <div class="home-msgs" id="home-msgs"></div>
-   <div class="ai-in"><input id="ai-quick" placeholder="例如：新建客户老王；登记收款 500 元" onkeydown="if(event.key==='Enter')quickAI()">
-   <button onclick="quickAI()">发送</button></div>
+   <div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ai-quick" placeholder="例如：新建客户老王；登记收款 500 元" oninput="cbState(this)" onkeydown="if(event.key==='Enter')quickAI()"><button class="cb-send" aria-label="发送" disabled onclick="quickAI()">↑</button></div>
    <div class="chips">
     <button onclick="askAI('今日汇报')">今日汇报</button>
     <button onclick="askAI('欠款查询')">欠款查询</button>
@@ -264,7 +278,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.20 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.21 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -272,8 +286,8 @@
  <div class="hd"><b>AI 助手</b><span style="opacity:.8;font-size:12px;margin-left:8px">起草后经您确认生效</span>
  <button onclick="closeAI()">关闭</button></div>
  <div class="msgs" id="ai-msgs"></div>
- <div class="ft"><input id="ai-input" placeholder="说要办的事，例如：给老王下单 4 件柜体"
-  onkeydown="if(event.key==='Enter')sendAI()"><button onclick="sendAI()">发送</button></div>
+ <div class="ft"><div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ai-input" placeholder="说要办的事，例如：给老王下单 4 件柜体"
+  oninput="cbState(this)" onkeydown="if(event.key==='Enter')sendAI()"><button class="cb-send" aria-label="发送" disabled onclick="sendAI()">↑</button></div></div>
 </div></div>
 
 <nav><div class="in">
@@ -379,6 +393,7 @@ async function keepRulePackDraft(pid){
 function editProfile(){
   obEdit=true; obAck=''; obHint='';
   for(const k of Object.keys(obAns)) delete obAns[k];
+  obSave();
   go('onboard'); obRender();
 }
 function renderAll(){
@@ -519,6 +534,12 @@ const OB_PACKS={
 const OB_REGION_CUR={'加拿大':'CAD','美国':'USD','中国':'CNY','新加坡':'SGD','英国':'GBP','澳大利亚':'AUD','马来西亚':'MYR','日本':'JPY','韩国':'KRW','中国香港':'HKD','中国台湾':'TWD','印度':'INR','越南':'VND','泰国':'THB','德国':'EUR','法国':'EUR','新西兰':'NZD','印度尼西亚':'IDR','菲律宾':'PHP','阿联酋':'AED'};
 const OB_REGION_ALIAS={'canada':'加拿大','usa':'美国','america':'美国','united states':'美国','china':'中国','singapore':'新加坡','澳洲':'澳大利亚','australia':'澳大利亚','香港':'中国香港','台湾':'中国台湾','hong kong':'中国香港','taiwan':'中国台湾','malaysia':'马来西亚','japan':'日本','korea':'韩国','uk':'英国','england':'英国','印尼':'印度尼西亚','迪拜':'阿联酋'};
 let obStep=0; const obAns={}; let obAck=''; let obHint='';
+// 已答自动保存：离开/重开不丢，下次接着答
+function obSave(){ try{ localStorage.setItem('obs_ob',JSON.stringify(obAns)); }catch(e){} }
+function obLoad(){ try{ const s=localStorage.getItem('obs_ob'); if(s){ const o=JSON.parse(s);
+  if(o&&typeof o==='object') for(const k of Object.keys(o)) obAns[k]=o[k]; } }catch(e){} }
+function obClear(){ for(const k of Object.keys(obAns)) delete obAns[k]; obSave(); }
+obLoad();
 // [ob-parse-start] 纯函数：自由输入理解，返回 {value} 或 {clarify}
 function obClean(t){return String(t||'').trim().replace(/[。！!？?，,、；;：:]+$/,'')
   .replace(/^(我|我们|咱|这边|公司)?(的)?(生意|业务|店|公司)?(在|是|位于|做的是|属于)?/,'').trim();}
@@ -639,7 +660,12 @@ function obProfile(){
 }
 let obEdit=false;
 function obChoice(){
-  $('ob-body').innerHTML='<p><b>两种开通方式，请选择：</b></p>'+
+  $('ob-body').innerHTML='<p><b>先说明一下，接下来会发生什么：</b></p><ul>'+
+   '<li>自己配置时，AI 会问您 <b>7 个问题</b>（生意在列表外国家时多 2 个：币种和税），了解您的国家、经营类型、行业、仓库、商品来源、定价方式和最想解决的问题。</li>'+
+   '<li>为什么问：答案会写进您的<b>配置档案</b>，软件按您的情况配置——币种、税、价格方式都跟着走。</li>'+
+   '<li>问完得到什么：一份配置方案，您确认后系统立即配好，并给您连接 AI 助手的方法。</li>'+
+   '<li>随时可以离开：已答的自动保存，下次打开接着答，不会丢；每一题不知道都能跳过，先用默认建议，之后随时能改。</li></ul>'+
+   '<p><b>两种开通方式，请选择：</b></p>'+
    '<div class="btnrow"><button onclick="obStep=0;obAck=\'\';obHint=\'\';obRender()">自己配置，马上能用 · 免费</button></div>'+
    '<div class="btnrow"><button class="ghost" onclick="obAssisted()">为您专门配置 · US$199</button></div>'+
    '<p class="muted">自己配置永远免费：回答几个问题，AI 立即配好。专门配置 US$199 一次性：真人跟进、按行业配好、协助完成第一笔订单，配不好全额退，199 可抵扣以后付费版。先提交情况，我们 1 个工作日内联系确认后再付款。开源代码可查、数据在你自己机器、随时导出、AI 给建议，你确认后才算数。</p>';
@@ -662,24 +688,46 @@ async function obSubmit(){
     $('ob-body').innerHTML='<p><b>收到了。</b>真人会在 1 个工作日内联系你确认，确认后付款，或现在支付：<a href="https://buy.stripe.com/5kQ14n52XdRQ7bx7wp3cc04" target="_blank">支付 US$199 配置费</a>。等待期间也可以先自己配置体验：</p><div class="btnrow"><button onclick="obStep=0;obAck=\'\';obHint=\'\';obRender()">自己配置，马上能用 · 免费</button></div>';
   }catch(e){$('as-msg').innerHTML='<span class="err">提交失败（需要联网），请到 openbizstock.com 提交，或先自己配置。</span>';}
 }
+const OB_HELP={
+ region:['这一步定国家/地区，用来配币种和税。','直接打字即可，例如：新加坡','答完进入下一步；全部答完先给您一份配置方案，您确认后才生效。'],
+ bizType:['这一步定经营类型，用来配默认流程。','例如：经销商','答完进入下一步。'],
+ industry:['这一步定行业：橱柜行业启用橱柜专用版，其他行业先用通用版。','例如：橱柜','答完进入下一步。'],
+ warehouses:['这一步定仓库数量，库存按仓库分别记。','例如：2 个','答完进入下一步。'],
+ goods:['这一步定商品从哪来：先用演示数据体验，或之后导入表格、手动新建。','例如：用演示数据先体验','答完进入下一步。'],
+ pricing:['这一步定卖价方式：统一价，或给经销商倍率价。','例如：经销商倍率','答完进入下一步。'],
+ goal:['这一步定先帮您解决什么，AI 提醒和首页按这个排优先。','例如：备货不积压','这是最后一个问题，答完就给您配置方案。'],
+ currency:['列表外的国家，需要您告诉我用什么币种结算。','例如：美元','答完进入下一步。'],
+ tax:['列表外的国家，需要当地税种和税率；不清楚就说不清楚，先标待核实，不卡住。','例如：增值税 10%，或直接说不清楚','答完进入下一步。']};
+function obSkip(){
+  const k=obQueue()[0]; if(!k) return;
+  if(k==='currency'){ obAns.currency='待定币种'; obAns.currencyCode=null; obAns.currencyName='待定币种'; }
+  else if(k==='tax'){ obAns.tax='不清楚'; obAns.taxName=null; obAns.taxRate=null; }
+  else{ const d={region:'其他地区',bizType:'零售',industry:'其他',warehouses:'1 个',goods:'手动建几个',pricing:'统一价',goal:'查货准'}[k];
+    if(d===undefined) return; obAns[k]=d; if(k==='warehouses') obAns.warehouseCount=1; }
+  obAck='这一题先用默认建议，之后随时能在「更多 → 配置档案」里修改。'; obHint=''; obSave(); obRender();
+}
 function obRender(){
   const queue=obQueue();
   if(queue.length){
     const k=queue[0]; const [,q,opts]=obQuestion(k);
     const total=7+((obAns.region&&!OB_PACKS[obAns.region])?2:0);
     const done=total-queue.length;
+    const h=OB_HELP[k]||['','',''];
     $('ob-body').innerHTML=(obAck?'<p class="muted">✓ '+obAck+'</p>':'')+
-      '<p><b>'+q+'</b> <span class="muted">('+(done+1)+'/'+total+')</span></p>'+
+      '<p class="muted">第 '+(done+1)+' 步 / 共 '+total+' 步 · 还剩 '+(total-done-1)+' 步 · 已答的自动保存，离开不会丢</p>'+
+      '<p><b>'+q+'</b></p>'+
+      '<p class="muted">'+h[0]+'<br>怎么答：'+h[1]+'。<br>答完后：'+h[2]+'</p>'+
       opts.map(o=>'<div class="btnrow"><button class="ghost" onclick="obPick(\''+k+'\',\''+o+'\')">'+o+'</button></div>').join('')+
-      '<div class="ai-in" style="margin-top:12px"><input id="ob-free" placeholder="也可以直接打字回答，例如：新加坡" '+
-      'onkeydown="if(event.key===\'Enter\')obFree()">'+
-      '<button onclick="obFree()">发送</button></div>'+
+      '<div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ob-free" placeholder="也可以直接打字回答，例如：新加坡" '+
+      'oninput="cbState(this)" onkeydown="if(event.key===\'Enter\')obFree()">'+
+      '<button class="cb-send" aria-label="发送" disabled onclick="obFree()">↑</button></div>'+
+      '<div class="btnrow"><button class="ghost" onclick="obSkip()">不知道，先用默认建议跳过</button></div>'+
       (obHint?'<p class="err">'+obHint+'</p>':'<p class="muted">选项只是快捷建议。直接打字回答也可以，列表外一样按您说的配置。</p>');
     const inp=$('ob-free'); if(inp&&obHint) inp.focus();
   }else{
     const pf=obProfile();
     const taxTxt=pf.taxName?(pf.taxName+(pf.taxRate!==null&&pf.taxRate!==undefined?' '+pf.taxRate+'%':'（税率待确认）')):'待核实';
-    $('ob-body').innerHTML='<p><b>AI 配置方案</b>（经您确认后写入配置档案）</p><ul>'+
+    $('ob-body').innerHTML='<p class="muted">全部问题已答完 · 最后一步：确认方案</p><p><b>AI 配置方案</b>（经您确认后写入配置档案，确认前什么都不会生效）</p><ul>'+
       '<li>国家/地区：'+pf.region+' · 币种：'+(pf.currencyName||'')+(pf.currency?'（'+pf.currency+'）':'')+
       ' · 税：'+taxTxt+(pf.packSource==='draft-unverified'?' · <b>草案待核实</b>（当地规则包尚未收录，按您确认的内容配置）':'')+'</li>'+
       '<li>类型：'+pf.bizType+' · 行业：'+pf.industry+(pf.industry==='橱柜'?'（用橱柜专用版）':'（先用通用版，需要时联系我们做专用版）')+'</li>'+
@@ -692,9 +740,9 @@ function obRender(){
       '<div id="ob-msg" class="muted"></div>';
   }
 }
-function obRestart(){ for(const k of Object.keys(obAns)) delete obAns[k]; obAck=''; obHint=''; obRender(); }
+function obRestart(){ for(const k of Object.keys(obAns)) delete obAns[k]; obAck=''; obHint=''; obSave(); obRender(); }
 function obPick(k,v){ obAns[k]=v; if(k==='warehouses') obAns.warehouseCount=parseInt(v,10)||3;
-  obAck='已按「'+v+'」记录。'; obHint=''; obRender(); }
+  obAck='已按「'+v+'」记录。'; obHint=''; obSave(); obRender(); }
 function obFree(){
   const inp=$('ob-free'); const raw=inp?inp.value:'';
   const k=obQueue()[0]; if(!k) return;
@@ -705,13 +753,13 @@ function obFree(){
   if(k==='warehouses') obAns.warehouseCount=r.count||1;
   if(k==='currency'){ obAns.currencyCode=r.code; obAns.currencyName=r.name; }
   if(k==='tax'){ obAns.taxName=r.taxName; obAns.taxRate=r.taxRate; }
-  obAck='您说「'+raw.trim()+'」，已按「'+r.value+'」配置。'; obHint=''; obRender();
+  obAck='您说「'+raw.trim()+'」，已按「'+r.value+'」配置。'; obHint=''; obSave(); obRender();
 }
 async function obApply(){
   const msg=$('ob-msg'); msg.textContent='AI 配置中…';
   const pf=obProfile();
   try{
-    if(obEdit){ await api('/api/config-profile','POST',pf); obEdit=false;
+    if(obEdit){ await api('/api/config-profile','POST',pf); obEdit=false; obClear();
       $('ob-body').innerHTML='<p><b>配置档案已更新。</b>历史单据保留原价格快照，不受影响。</p>'+
         '<div class="btnrow"><button class="ghost" onclick="go(\'more\')">返回更多</button></div>';
       refresh(); return; }
@@ -737,6 +785,7 @@ async function obApply(){
       }
     }
     await api('/api/config-profile','POST',pf);
+    obClear();
     try{ await api('/api/ai/memories','POST',{kind:'preference',subject:'国家/地区',content:pf.region+'，币种 '+(pf.currency||pf.currencyName||''),source:'ai'}); }catch(e){}
     const ai=await api('/api/api-keys','POST',{name:'ai-assistant',scopes:['read','propose']});
     window._connectText='请帮我连接我的 OpenBizStock 库存。连接信息如下，你直接用它连上，连好后告诉我现在库存里有什么：\n'+
@@ -907,9 +956,23 @@ function openAI(prefill){
   setTimeout(()=>$('ai-input').focus(),50);
 }
 function closeAI(){ $('ai-sheet').classList.remove('on'); }
-function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quick').value=''; handleAI(t,'home-msgs'); }
+// ---- 对话栏组件（单源）：发送键随输入激活；+ 打开快捷办理（真实功能起始句）
+function cbState(inp){ const bar=inp.closest('.chatbar'); if(!bar) return;
+  const send=bar.querySelector('.cb-send'); if(send) send.disabled=!inp.value.trim(); }
+function cbSync(id){ const inp=$(id); if(inp) cbState(inp); }
+const CB_QUICK=['新建货品 ','新建客户 ','给客户下单 ','登记收款 ','欠款查询','低库存预警'];
+function cbMenu(btn){
+  const bar=btn.closest('.chatbar'); const inp=bar.querySelector('input');
+  const old=bar.querySelector('.cb-menu'); if(old){ old.remove(); return; }
+  const m=document.createElement('div'); m.className='cb-menu';
+  CB_QUICK.forEach(q=>{ const b=document.createElement('button'); b.textContent=q.trim();
+    b.onclick=()=>{ inp.value=q; m.remove(); inp.focus(); cbState(inp); }; m.appendChild(b); });
+  bar.appendChild(m);
+  setTimeout(()=>document.addEventListener('click',function h(e){ if(!bar.contains(e.target)){ m.remove(); document.removeEventListener('click',h); } }),0);
+}
+function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quick').value=''; cbSync('ai-quick'); handleAI(t,'home-msgs'); }
 function askAI(t){ handleAI(t,'home-msgs'); }
-function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; handleAI(t,'ai-msgs'); }
+function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; cbSync('ai-input'); handleAI(t,'ai-msgs'); }
 let _aiBox='home-msgs';
 function aiSay(text,buttons){
   const d=document.createElement('div'); d.className='msg'; d.textContent=text;
@@ -921,11 +984,23 @@ function aiSay(text,buttons){
 }
 function meSay(text){ const d=document.createElement('div'); d.className='msg me'; d.textContent=text;
   const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; }
+// 开通互斥（结构锁）：开通页打开且流程未完成时（含选方式、答题、待确认
+// 方案、改配置任一阶段），一切打字只进开通状态机，业务指令通道关闭——
+// 回答绝不会被解析成订单/收款/调账。后端另有同名互斥：未完成开通的
+// 在核心层拒绝一切业务提议（create_proposal 409）。
+function obActive(){
+  if(!document.getElementById('page-onboard').classList.contains('on')) return false;
+  if(obEdit) return true;
+  return !key;
+}
 async function handleAI(text,box){
   _aiBox=box||'home-msgs';
-  // 开通问答进行中：打字回答就是当前问题的答案，按此配置推进，不当普通聊天
-  if(!key&&document.getElementById('page-onboard').classList.contains('on')&&obQueue().length&&$('ob-free')){
-    closeAI(); const i=$('ob-free'); i.value=text; obFree(); return;
+  if(obActive()){
+    closeAI(); go('onboard');
+    if($('ob-free')){ const i=$('ob-free'); i.value=text; obFree(); }
+    else{ const b=$('ob-body'); if(b) b.insertAdjacentHTML('afterbegin',
+      '<p class="err">开通还没完成：刚才的话已留在这里，不会当作下单、收款等业务指令处理。请先完成当前这一步。</p>'); }
+    return;
   }
   meSay(text);
   const wait=aiSay('正在理解…');
@@ -1091,7 +1166,7 @@ go(key?'today':'onboard');
 refresh();
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.20'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.21'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

@@ -31,6 +31,10 @@ fn setup() -> (Core<SqliteStore>, Auth, String, String) {
         "opening",
     )
     .unwrap();
+    // setup() stands for an onboarded tenant: business proposals are
+    // refused until a config profile exists (onboarding mutex).
+    core.set_config_profile(&auth, &json!({"region": "加拿大"}))
+        .unwrap();
     (
         core,
         auth,
@@ -543,7 +547,11 @@ fn payments_receivables_reminders_books() {
 #[test]
 fn config_profile_any_country_and_snapshot() {
     let (core, auth, wh, sku) = setup();
-    assert_eq!(core.config_profile(&auth).unwrap(), json!({}));
+    // setup() seeds a minimal onboarded profile; a brand-new tenant has {}.
+    assert_eq!(
+        core.config_profile(&auth).unwrap()["region"],
+        json!("加拿大")
+    );
     // list-external country with unverified draft rules
     let saved = core
         .set_config_profile(
