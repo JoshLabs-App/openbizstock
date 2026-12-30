@@ -416,6 +416,61 @@ impl<S: Store> Core<S> {
             &[&auth.tenant_id],
         )
     }
+    /// HR sync import (OpenBizBooks -> OpenBizStock, one-way): the employee
+    /// master record lives in Books; each exported row becomes a Stock login
+    /// account (users row) only. Idempotent per tenant + name: an existing
+    /// same-name user is skipped untouched, `active: false` rows are skipped
+    /// as inactive, and the role comes from `stockRole` (the export side has
+    /// already mapped Books job titles), falling back to `role`, then
+    /// "member". See docs/hr-sync.md.
+    pub fn import_users(&self, auth: &Auth, users: Vec<Value>) -> R<Value> {
+        self.store
+            .write(|db| self.import_users_inner(db, auth, &users))
+    }
+    fn import_users_inner(&self, db: &Connection, auth: &Auth, users: &[Value]) -> R<Value> {
+        let (mut created, mut skipped, mut skipped_inactive) = (0, 0, 0);
+        for u in users {
+            let name = u["name"].as_str().unwrap_or_default();
+            if name.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            if u["active"].as_bool() == Some(false) {
+                skipped_inactive += 1;
+                continue;
+            }
+            let exists: i64 = db.query_row(
+                "SELECT COUNT(*) FROM users WHERE tenant_id=? AND name=?",
+                params![auth.tenant_id, name],
+                |r| r.get(0),
+            )?;
+            if exists > 0 {
+                skipped += 1;
+                continue;
+            }
+            let role = u["stockRole"]
+                .as_str()
+                .filter(|r| !r.is_empty())
+                .or_else(|| u["role"].as_str().filter(|r| !r.is_empty()))
+                .unwrap_or("member");
+            let email = u["email"].as_str().filter(|e| !e.is_empty());
+            self.create_user_inner(db, auth, name, email, role)?;
+            created += 1;
+        }
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "user.import",
+            "user",
+            "",
+            Some(&json!({"created": created, "skipped": skipped,
+                "skippedInactive": skipped_inactive, "total": users.len()})),
+        );
+        Ok(json!({"created": created, "skipped": skipped,
+            "skippedInactive": skipped_inactive,
+            "users": self.list_users_inner(db, auth)?}))
+    }
     pub fn create_api_key(&self, auth: &Auth, name: &str, scopes: &[Scope]) -> R<Value> {
         self.store
             .write(|db| self.create_api_key_inner(db, auth, name, scopes))

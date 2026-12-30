@@ -524,3 +524,68 @@ fn business_proposals_closed_until_onboarding_done() {
         .unwrap();
     assert_eq!(p["status"], json!("pending"));
 }
+
+// HR sync import (Books -> Stock): first import creates every active row,
+// a repeat import is a no-op (tenant + name idempotency), inactive rows are
+// skipped separately, and the stored role is stockRole, then role, then
+// the "member" default.
+#[test]
+fn hr_sync_import_users_idempotent() {
+    let (core, auth, ..) = setup();
+    let export = vec![
+        json!({"name": "陈小妹", "role": "收银员", "stockRole": "cashier",
+               "email": null, "phone": "416-555-0101", "active": true}),
+        json!({"name": "李大强", "role": "店长", "stockRole": "manager",
+               "email": "manager@example.com", "phone": null, "active": true}),
+        json!({"name": "王小仓", "role": "仓库管理员", "active": true}),
+        json!({"name": "赵离职", "role": "收银员", "stockRole": "cashier", "active": false}),
+    ];
+    let first = core.import_users(&auth, export.clone()).unwrap();
+    assert_eq!(first["created"], json!(3));
+    assert_eq!(first["skipped"], json!(0));
+    assert_eq!(first["skippedInactive"], json!(1));
+    let users = first["users"].as_array().unwrap();
+    // Tenant admin (from setup) plus the three imported accounts.
+    assert_eq!(users.len(), 4);
+    let role_of = |name: &str| {
+        users
+            .iter()
+            .find(|u| u["name"] == json!(name))
+            .map(|u| u["role"].as_str().unwrap().to_string())
+    };
+    assert_eq!(role_of("陈小妹").as_deref(), Some("cashier"));
+    assert_eq!(role_of("李大强").as_deref(), Some("manager"));
+    // No stockRole: the Books job title in `role` is stored as-is.
+    assert_eq!(role_of("王小仓").as_deref(), Some("仓库管理员"));
+    assert_eq!(role_of("赵离职"), None);
+    let chen = users.iter().find(|u| u["name"] == json!("陈小妹")).unwrap();
+    assert_eq!(chen["email"], json!(null));
+
+    // Repeat import: everything already exists or is inactive, nothing new.
+    let second = core.import_users(&auth, export).unwrap();
+    assert_eq!(second["created"], json!(0));
+    assert_eq!(second["skipped"], json!(3));
+    assert_eq!(second["skippedInactive"], json!(1));
+    assert_eq!(core.list_users(&auth).unwrap().len(), 4);
+
+    // The import itself is audited.
+    let log = core.audit_log(&auth, 50).unwrap();
+    assert!(log.iter().any(|a| a["action"] == json!("user.import")));
+}
+
+#[test]
+fn hr_sync_import_role_defaults_to_member() {
+    let (core, auth, ..) = setup();
+    let r = core
+        .import_users(&auth, vec![json!({"name": "无岗员工"})])
+        .unwrap();
+    assert_eq!(r["created"], json!(1));
+    let u = r["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["name"] == json!("无岗员工"))
+        .unwrap()
+        .clone();
+    assert_eq!(u["role"], json!("member"));
+}

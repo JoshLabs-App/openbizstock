@@ -92,6 +92,7 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/stock", get(inbound_stock))
         .route("/api/tenants", post(create_tenant))
         .route("/api/users", get(list_users).post(create_user))
+        .route("/api/users/import", post(import_users))
         .route("/api/api-keys", get(list_keys).post(create_key))
         .route("/api/api-keys/{id}", delete(revoke_key))
         .route("/api/partners", get(list_partners).post(create_partner))
@@ -253,6 +254,22 @@ async fn create_user(
         b["email"].as_str(),
         b["role"].as_str().unwrap_or("member"),
     )?)
+}
+/// HR sync import: body is {"users": [...]} (a bare JSON array is also
+/// accepted). Rows come from the OpenBizBooks HR export; see docs/hr-sync.md.
+async fn import_users(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    let users: Vec<Value> = if b.is_array() {
+        b.as_array().cloned().unwrap_or_default()
+    } else {
+        b["users"].as_array().cloned().unwrap_or_default()
+    };
+    ok(st.core.import_users(&a, users)?)
 }
 async fn list_keys(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
     ok(json!(st.core.list_api_keys(&auth(&st, &h)?)?))
