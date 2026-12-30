@@ -26,9 +26,12 @@ export default {
         "create_item{name,code,category,price,openingQty,reorderPoint}, " +
         "create_order{partner,item,qty,price}, create_purchase{partner,item,qty,price}, " +
         "set_reorder{item,reorderPoint}, adjust_stock{item,delta,targetQty}, " +
-        "update_profile{patch:{storeName,storeNameEn,address,phone,hours,taxName,taxRate}}, " +
+        "update_profile{patch:{storeName,storeNameEn,address,phone,hours,taxName,taxRate,business_type:distribution|production|mixed}}, " +
         "create_user{name,role}, setup_integration{}, " +
+        "set_bom{finished,lines:[{item,qty}]}, create_work_order{item,qty}, issue_work_order{workOrderNo,lines:[{item,qty}]}, " +
+        "complete_work_order{workOrderNo,qty}, set_work_order_costs{workOrderNo,labor,overhead}, record_scrap{item,qty}, query_wip{}, " +
         "record_payment{partner,amount}, unknown{}. " +
+        "Production statements （配方/工单/领料/完工/损耗/在制品） are the production actions above, never create_order or remember. " +
         "An employee/staff request (员工) is create_user, never create_partner. " +
         "A safety-stock / reorder-point request (安全库存) is set_reorder, never remember. " +
         "Store identity, address, phone, hours and tax-rate statements are update_profile, never remember. " +
@@ -42,7 +45,7 @@ export default {
         const raw = typeof out.response === "string" ? out.response : JSON.stringify(out.response||out||{});
         const m = raw.match(/\{[\s\S]*\}/);
         const intent = m ? JSON.parse(m[0]) : {action:"unknown"};
-        const ok = ["query_stock","query_due","query_alerts","create_partner","create_item","create_order","create_purchase","set_reorder","adjust_stock","update_profile","create_user","setup_integration","record_payment","briefing","query_memory","remember","forget","unknown"];
+        const ok = ["query_stock","query_due","query_alerts","create_partner","create_item","create_order","create_purchase","set_reorder","adjust_stock","update_profile","create_user","setup_integration","record_payment","briefing","query_memory","remember","forget","set_bom","create_work_order","issue_work_order","complete_work_order","set_work_order_costs","record_scrap","query_wip","unknown"];
         if (!ok.includes(intent.action)) intent.action = "unknown";
         return Response.json({intent});
       } catch(e) { return Response.json({intent:{action:"unknown"}, aiError:String(e).slice(0,200)}); }
