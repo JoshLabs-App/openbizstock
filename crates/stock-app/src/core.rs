@@ -1412,14 +1412,31 @@ impl<S: Store> Core<S> {
             .map(Money::from_dollars)
             .or_else(|| l["unitPriceCents"].as_i64().map(Money));
         if price.is_none() {
-            if let (Some(s), Some(list)) = (&sku, input["priceListId"].as_str()) {
-                price = self.resolve_price_inner(
-                    db,
-                    auth,
-                    list,
-                    s["id"].as_str().unwrap_or_default(),
-                    input["partnerId"].as_str(),
-                )?;
+            if let Some(s) = &sku {
+                // No explicit price and no price list named: fall back to
+                // the tenant's first price list (the same convention
+                // create_item uses when it seeds a price), so chat/API
+                // orders price from the catalogue instead of landing at $0.
+                let list = match input["priceListId"].as_str() {
+                    Some(l) => Some(l.to_string()),
+                    None => self
+                        .all(
+                            db,
+                            "SELECT id FROM price_lists WHERE tenant_id=? ORDER BY created_at LIMIT 1",
+                            &[&auth.tenant_id],
+                        )?
+                        .first()
+                        .and_then(|r| r["id"].as_str().map(|x| x.to_string())),
+                };
+                if let Some(list) = list {
+                    price = self.resolve_price_inner(
+                        db,
+                        auth,
+                        &list,
+                        s["id"].as_str().unwrap_or_default(),
+                        input["partnerId"].as_str(),
+                    )?;
+                }
             }
         }
         db.execute(

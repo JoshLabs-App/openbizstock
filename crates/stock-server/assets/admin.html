@@ -1599,7 +1599,7 @@ async function runIntent(it,text){
         '（共 '+lines.length+' 行，草稿，确认订单后留住库存）'+whNote+ctxNote); break; }
     case 'confirm_order': case 'receive_order': {
       const wantDraft=it.action==='confirm_order';
-      const cand=DATA.orders.filter(o=>wantDraft?o.status==='draft':o.status==='confirmed');
+      const cand=DATA.orders.filter(o=>wantDraft?o.status==='draft':(o.status==='confirmed'||(o.status==='shipped'&&o.type!=='purchase')));
       if(!cand.length){ aiSay(wantDraft?'没有待确认的订单草稿。':'没有已确认待收货的订单。'); break; }
       // 推进的是最近的一张：列表最新在前，原先取末位会误确认最旧的遗留草稿
       const o=cand.slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
