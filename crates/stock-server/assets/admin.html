@@ -146,9 +146,28 @@
  .sheet .ft button{flex:none}
  .money{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:800}
  .hide{display:none}
- .home-msgs{margin-top:12px;max-height:320px;overflow-y:auto}
- .home-msgs .msg{box-shadow:none;color:var(--ink)}
- .home-msgs .msg.me{background:#fff;color:var(--deep)}
+ /* 主页即聊天（与 Muse 主页同形）：对话流滚动区 + 底部固定对话栏。
+    量测对照见 ui-reference/muse-chatbar/SPEC.md「主页聊天」一节。 */
+ #page-today.on{display:flex;flex-direction:column;height:calc(100dvh - 56px - 108px)}
+ .chat-stream{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 2px 10px;scroll-behavior:smooth;min-width:0;width:100%}
+ .chat-card,.home-msgs .msg{max-width:100%;overflow-wrap:anywhere}
+ .chat-card .nums .k{white-space:normal}
+ .chat-dock{flex:none;background:var(--bg);padding-top:6px}
+ .home-msgs{display:flex;flex-direction:column}
+ .home-msgs .msg{box-shadow:0 1px 2px rgba(20,16,40,.05);color:var(--ink);margin:0 0 14px}
+ .home-msgs .msg.me{background:var(--tint);color:var(--deep);margin-left:auto}
+ .msg .who{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gray);margin-bottom:5px}
+ .msg .who .av{width:20px;height:20px;border-radius:50%;background:var(--brand);color:#fff;flex:none;
+  display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
+ .msg .who .tm{margin-left:auto}
+ .msg.me .who{justify-content:flex-end}
+ .chat-card{background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 14px;box-shadow:0 1px 2px rgba(20,16,40,.05)}
+ .chat-card h4{margin:0 0 6px;font-size:15px}
+ .chat-card .nums{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 2px}
+ .chat-card .nums .cell{flex:1;min-width:0;background:var(--bg);border-radius:10px;padding:8px 10px}
+ .chat-card .nums .v{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:800;font-size:20px;color:var(--deep);white-space:nowrap}
+ .chat-card .nums .k{font-size:12px;color:var(--gray);margin-top:2px}
+ .chat-dock .chips button{background:#fff;color:var(--deep);border:1px solid var(--line)}
  .memrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
  .memrow:last-child{border-bottom:0}
  .memrow .tx{flex:1;min-width:0}
@@ -163,28 +182,24 @@
   <div class="card"><div id="ob-body"></div></div>
  </section>
 
- <!-- 今天 / 总览 -->
+ <!-- 今天 = 聊天主页：一进来就是一套聊天。AI 先汇报，往下是对话记录，
+      业务数据以汇报卡/提议卡/结果卡出现在对话流里，不再是仪表盘数字墙。 -->
  <section class="page" id="page-today">
   <div class="card" id="upd-card" style="display:none;border:2px solid var(--brand)"><h3 id="upd-title">有新版本</h3><div class="muted" id="upd-note"></div><div class="btnrow"><button onclick="downloadUpdate()">下载新版</button><button class="ghost" onclick="document.getElementById('upd-card').style.display='none'">以后再说</button></div></div>
-  <div class="ai-card"><h3>AI 助理 · 替您管货</h3>
-   <div class="muted">AI 自动处理，您确认即可。缺货、待发货、待收款，AI 会主动汇报；直接说明需办理事项即可。</div>
+  <div class="chat-stream" id="chat-stream">
+   <div id="chat-live"></div>
    <div class="home-msgs" id="home-msgs"></div>
-   <div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ai-quick" placeholder="例如：新建客户老王；登记收款 500 元" oninput="cbState(this)" onkeydown="if(event.key==='Enter')quickAI()"><button class="cb-send" aria-label="发送" disabled onclick="quickAI()">↑</button></div>
+  </div>
+  <div class="chat-dock">
+   <div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ai-quick" placeholder="直接说明需办理事项，例如：给老王下单 4 件柜体" oninput="cbState(this)" onkeydown="if(event.key==='Enter')quickAI()"><button class="cb-send" aria-label="发送" disabled onclick="quickAI()">↑</button></div>
    <div class="chips">
     <button onclick="askAI('今日汇报')">今日汇报</button>
     <button onclick="askAI('欠款查询')">欠款查询</button>
     <button onclick="askAI('低库存预警')">低库存预警</button>
     <button onclick="askAI('你记住了什么')">AI 记住了什么</button>
-    <button onclick="openAI('新建货品')">新建货品</button>
-   </div></div>
-  <div class="card" id="rem-card"><h3>AI 提醒 · 今日待办</h3><div id="reminders" class="muted">打开中…</div></div>
-  <div class="hero"><div class="lab">可承诺库存</div>
-   <div class="big" id="hero-num">–<small> 件</small></div>
-   <div class="sub" id="hero-sub">打开中…</div></div>
-  <div class="rows" id="today-rows"></div>
-  <div class="card" id="prop-card"><h3>AI 建议 · 经您确认后生效</h3><div id="proposals" class="muted">打开中…</div></div>
-  <div class="sec">库存预警</div>
-  <div class="rows" id="alert-rows"></div>
+    <button onclick="askAI('新建货品')">新建货品</button>
+   </div>
+  </div>
  </section>
 
  <!-- 商品 -->
@@ -278,7 +293,7 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.21 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.22 · 数据在你自己机器上</p>
  </section>
 </main>
 
@@ -340,7 +355,7 @@ async function refresh(){
     DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile,rulepack};
     $('conn').textContent='';
     renderAll();
-  }catch(e){ $('conn').textContent='连接异常'; $('hero-sub').innerHTML='<span class="err">'+e.message+'</span>'; }
+  }catch(e){ $('conn').textContent='连接异常'; const cl=$('chat-live'); if(cl) cl.innerHTML='<div class="chat-card"><span class="err">连接异常：'+e.message+'</span></div>'; }
 }
 function renderProfile(){
   const pf=DATA.profile||{}; const el=$('profile-body'); if(!el) return;
@@ -398,25 +413,46 @@ function editProfile(){
 }
 function renderAll(){
   renderProfile(); renderRulePack();
+  renderChatLive();
+  renderItems(); renderOrders(); renderMoves(); renderPartners(); renderDue(); renderBooks(); renderBriefing(); renderMemories();
+}
+// 主页对话流顶部的实时卡：今日汇报卡（关键数字）+ 待办卡 + 提议卡 + 预警卡。
+// 每次刷新按真实数据重绘，不进对话存档；点卡片进对应工具页办理。
+function renderChatLive(){
+  const box=$('chat-live'); if(!box) return;
   const s=DATA.stock;
   const sum=k=>s.reduce((a,r)=>a+Number(r[k]||0),0);
-  $('hero-num').innerHTML=fmt(sum('committable'))+'<small> 件</small>';
-  $('hero-sub').innerHTML='在库 '+fmt(sum('on_hand'))+' · 订单预留 '+fmt(sum('reserved'))+' · 在途 '+fmt(sum('in_transit'));
   const openOrders=DATA.orders.filter(o=>['draft','confirmed'].includes(o.status)).length;
-  $('today-rows').innerHTML=
-    row('商品','共 '+s.length+' 种商品',blk(s.length,'种','tint'),"go('items')")+
-    row('待处理订单','草稿及已确认待发货',blk(openOrders,'单',openOrders?'':'gray'),"go('orders')");
-  $('prop-card').style.display=DATA.props.length?'block':'none';
-  $('proposals').innerHTML=DATA.props.length?DATA.props.map(r=>
-    '<div class="prop"><div class="t1">'+nm(r.type)+'</div><div class="muted">'+propSummary(r)+'</div>'+
-    '<div class="btnrow"><button class="sm" onclick="decide(\''+r.id+'\',\'approve\')">确认执行</button>'+
-    '<button class="sm ghost" onclick="decide(\''+r.id+'\',\'reject\')">不用了</button></div></div>').join('')
-    :'<span class="muted">暂无待确认建议。AI 生成的建议将显示于此，经您确认后生效。</span>';
-  $('alert-rows').innerHTML=DATA.alerts.length?DATA.alerts.map(r=>
-    row(nm(r.type)+' · '+(r.code||''),'在库 '+fmt(r.on_hand)+' · 可售 '+fmt(r.available),
-      blk(r.available,'可售',r.type==='out_of_stock'?'red':r.type==='low_stock'?'orange':'gray'),"go('items')")).join('')
-    :'<div class="empty">暂无库存预警</div>';
-  renderItems(); renderOrders(); renderMoves(); renderPartners(); renderDue(); renderReminders(); renderBooks(); renderBriefing(); renderMemories();
+  let h='<div class="chat-card"><h4>今日汇报</h4>'+
+   '<div class="muted">AI 自动化处理日常管货，您确认即可。以下为当前真实数据。</div>'+
+   '<div class="nums">'+
+   '<div class="cell"><div class="v">'+fmt(sum('committable'))+'</div><div class="k">可承诺库存（件）</div></div>'+
+   '<div class="cell"><div class="v">'+s.length+'</div><div class="k">商品种类（种）</div></div>'+
+   '<div class="cell"><div class="v">'+openOrders+'</div><div class="k">待处理订单（单）</div></div></div>'+
+   '<div class="muted">在库 '+fmt(sum('on_hand'))+' · 订单预留 '+fmt(sum('reserved'))+' · 在途 '+fmt(sum('in_transit'))+'</div>'+
+   '<div class="btnrow"><button class="sm ghost" onclick="go(\'items\')">看商品</button>'+
+   '<button class="sm ghost" onclick="go(\'orders\')">看订单</button></div></div>';
+  const top=DATA.reminders.slice(0,3), rest=DATA.reminders.length-top.length;
+  if(DATA.reminders.length){
+    h+='<div class="chat-card"><h4>今日待办</h4>'+top.map(r=>
+     '<div class="prop"><div class="t1">'+r.title+'</div><div class="muted">'+r.detail+'</div>'+
+     '<div class="btnrow"><button class="sm" onclick="reminderGo(\''+r.kind+'\')">'+
+     (r.kind==='ship'?'去发货':r.kind==='collect'?'去收款':'去看库存')+'</button></div></div>').join('')+
+     (rest>0?'<p class="muted">还有 '+rest+' 件，在订单和商品页查看。</p>':'')+'</div>';
+  }
+  if(DATA.props.length){
+    h+='<div class="chat-card"><h4>AI 建议 · 经您确认后生效</h4>'+DATA.props.map(r=>
+     '<div class="prop"><div class="t1">'+nm(r.type)+'</div><div class="muted">'+propSummary(r)+'</div>'+
+     '<div class="btnrow"><button class="sm" onclick="decide(\''+r.id+'\',\'approve\')">确认执行</button>'+
+     '<button class="sm ghost" onclick="decide(\''+r.id+'\',\'reject\')">不用了</button></div></div>').join('')+'</div>';
+  }
+  if(DATA.alerts.length){
+    h+='<div class="chat-card"><h4>库存预警</h4>'+DATA.alerts.slice(0,5).map(r=>
+     '<div class="prop"><div class="t1">'+nm(r.type)+' · '+(r.code||'')+'</div>'+
+     '<div class="muted">在库 '+fmt(r.on_hand)+' · 可售 '+fmt(r.available)+'</div></div>').join('')+
+     '<div class="btnrow"><button class="sm ghost" onclick="go(\'items\')">去看库存</button></div></div>';
+  }
+  box.innerHTML=h;
 }
 function renderItems(){
   const q=($('q').value||'').toLowerCase();
@@ -890,22 +926,16 @@ function renderDue(){
       blk(money(r.due),'欠款',r.due>0?'red':'gray'))).join('')
     :'<div class="empty">没有欠款，账都收清了</div>';
 }
-function renderReminders(){
-  const top=DATA.reminders.slice(0,3), rest=DATA.reminders.length-top.length;
-  $('reminders').innerHTML=DATA.reminders.length?top.map(r=>
-    '<div class="prop"><div class="t1">'+r.title+'</div><div class="muted">'+r.detail+'</div>'+
-    '<div class="btnrow"><button class="sm" onclick="reminderGo(\''+r.kind+'\')">'+
-    (r.kind==='ship'?'去发货':r.kind==='collect'?'去收款':'去看库存')+'</button></div></div>').join('')
-    +(rest>0?'<p class="muted">还有 '+rest+' 件，在订单和商品页查看。</p>':'')
-    :'<span class="muted">今日暂无待办：无待发货、待收款及缺货提醒。</span>';
-}
 function reminderGo(kind){ go(kind==='collect'||kind==='ship'?'orders':'items'); }
 function renderBriefing(){
   const b=DATA.briefing||{}; if(!b.greeting) return;
   let el=$('brief-bubble');
   if(!el){ el=document.createElement('div'); el.className='msg'; el.id='brief-bubble';
+    el.appendChild(whoRow('AI 助理',false));
+    const tx=document.createElement('div'); tx.className='brief-tx'; el.appendChild(tx);
     $('home-msgs').prepend(el); }
-  el.textContent=b.greeting+(b.lastContext?'\n'+b.lastContext+'。可继续办理，或直接说明新事项。':'');
+  const tx=el.querySelector('.brief-tx')||el;
+  tx.textContent=b.greeting+(b.lastContext?'\n'+b.lastContext+'。可继续办理，或直接说明新事项。':'');
 }
 const MEMKIND={preference:'偏好',frequent_partner:'常用客户/供应商',frequent_item:'常用货品',
  price_habit:'价格习惯',reminder_pref:'提醒偏好',context:'上次事项',note:'备注'};
@@ -974,16 +1004,43 @@ function quickAI(){ const t=$('ai-quick').value.trim(); if(!t)return; $('ai-quic
 function askAI(t){ handleAI(t,'home-msgs'); }
 function sendAI(){ const t=$('ai-input').value.trim(); if(!t)return; $('ai-input').value=''; cbSync('ai-input'); handleAI(t,'ai-msgs'); }
 let _aiBox='home-msgs';
+function nowTime(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function whoRow(name,me){
+  const w=document.createElement('div'); w.className='who';
+  if(!me){ const a=document.createElement('span'); a.className='av'; a.textContent='AI'; w.appendChild(a); }
+  const n=document.createElement('span'); n.textContent=name; w.appendChild(n);
+  const t=document.createElement('span'); t.className='tm'; t.textContent=nowTime(); w.appendChild(t);
+  return w;
+}
+function scrollChat(){ const st=$('chat-stream'); if(st&&_aiBox==='home-msgs') st.scrollTop=1e9;
+  const box=$(_aiBox); if(box&&_aiBox!=='home-msgs') box.scrollTop=1e9; }
 function aiSay(text,buttons){
-  const d=document.createElement('div'); d.className='msg'; d.textContent=text;
+  const d=document.createElement('div'); d.className='msg';
+  if(_aiBox==='home-msgs') d.appendChild(whoRow('AI 助理',false));
+  const tx=document.createElement('div'); tx.textContent=text; d.appendChild(tx);
   if(buttons){ const r=document.createElement('div'); r.className='btnrow';
     buttons.forEach(b=>{ const btn=document.createElement('button');
       btn.textContent=b[0]; if(b[2])btn.className='ghost'; btn.onclick=b[1]; r.appendChild(btn); });
     d.appendChild(r); }
-  const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; return d;
+  const box=$(_aiBox); box.appendChild(d); scrollChat(); saveChat(); return d;
 }
-function meSay(text){ const d=document.createElement('div'); d.className='msg me'; d.textContent=text;
-  const box=$(_aiBox); box.appendChild(d); box.scrollTop=1e9; }
+function meSay(text){ const d=document.createElement('div'); d.className='msg me';
+  if(_aiBox==='home-msgs') d.appendChild(whoRow('您',true));
+  const tx=document.createElement('div'); tx.textContent=text; d.appendChild(tx);
+  const box=$(_aiBox); box.appendChild(d); scrollChat(); saveChat(); }
+// 主页对话记录自动保存（本机浏览器存储）：重启续上；实时卡与待确认
+// 按钮不入存档（待确认建议由对话流顶部提议卡实时呈现，确认入口不丢）。
+function saveChat(){
+  try{ const box=$('home-msgs'); if(!box) return;
+    const clone=box.cloneNode(true);
+    clone.querySelectorAll('#brief-bubble,.btnrow').forEach(e=>e.remove());
+    while(clone.children.length>60) clone.removeChild(clone.firstChild);
+    localStorage.setItem('obs_chat_html',clone.innerHTML);
+  }catch(e){}
+}
+function restoreChat(){
+  try{ const h=localStorage.getItem('obs_chat_html'); if(h) $('home-msgs').innerHTML=h; }catch(e){}
+}
 // 开通互斥（结构锁）：开通页打开且流程未完成时（含选方式、答题、待确认
 // 方案、改配置任一阶段），一切打字只进开通状态机，业务指令通道关闭——
 // 回答绝不会被解析成订单/收款/调账。后端另有同名互斥：未完成开通的
@@ -1162,11 +1219,12 @@ async function runIntent(it,text){
 }
 
 if('scrollRestoration' in history) history.scrollRestoration='manual';
+restoreChat();
 go(key?'today':'onboard');
-refresh();
+refresh().then(()=>{ const st=$('chat-stream'); if(st) st.scrollTop=1e9; });
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.21'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.22'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;

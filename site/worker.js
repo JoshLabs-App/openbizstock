@@ -40,7 +40,7 @@ export default {
         return Response.json({intent});
       } catch(e) { return Response.json({intent:{action:"unknown"}, aiError:String(e).slice(0,200)}); }
     }
-    if (path === "/version.json") return Response.json({version:"0.1.21",notes:"对话栏与 Muse 同规格对齐；开通先说明流程与进度，每题可跳过用默认建议，已答自动保存；开通未完成时业务指令通道结构性关闭，回答不会被误当成订单。"}, {headers:{"cache-control":"no-store","access-control-allow-origin":"*"}});
+    if (path === "/version.json") return Response.json({version:"0.1.22",notes:"主页改造成聊天主页：一进来就是一套聊天，AI 先汇报，业务数据以卡片出现在对话流中，对话栏固定底部，对话记录自动保存。"}, {headers:{"cache-control":"no-store","access-control-allow-origin":"*"}});
     if (DL[path]) return Response.redirect(DL[path], 302);
     if ((path === "/setup-request" || path === "/api/setup-request") && req.method === "POST") {
       let d;
