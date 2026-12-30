@@ -796,7 +796,7 @@ impl<S: Store> Core<S> {
         self.store.read(|db| self.list_skus_inner(db, auth))
     }
     fn list_skus_inner(&self, db: &Connection, auth: &Auth) -> R<Vec<Value>> {
-        self.all(db, "SELECT s.*, p.name product_name FROM skus s JOIN products p ON p.id=s.product_id WHERE s.tenant_id=? ORDER BY s.code",
+        self.all(db, "SELECT s.*, p.name product_name, p.category product_category FROM skus s JOIN products p ON p.id=s.product_id WHERE s.tenant_id=? ORDER BY s.code",
             &[&auth.tenant_id])
     }
     pub fn create_warehouse(&self, auth: &Auth, name: &str) -> R<Value> {
@@ -2648,7 +2648,13 @@ impl<S: Store> Core<S> {
                 if let Some(opening) = payload["openingQty"].as_f64() {
                     if opening != 0.0 {
                         let whs = self.list_warehouses_inner(db, auth)?;
-                        if let Some(w) = whs.first() {
+                        // Opening stock lands in the warehouse named by the
+                        // proposal (warehouseId) when it is one of ours;
+                        // otherwise the first warehouse, as before.
+                        let named = payload["warehouseId"]
+                            .as_str()
+                            .and_then(|wid| whs.iter().find(|w| w["id"].as_str() == Some(wid)));
+                        if let Some(w) = named.or_else(|| whs.first()) {
                             self.adjust_stock_inner(
                                 db,
                                 auth,
