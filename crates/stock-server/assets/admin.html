@@ -171,6 +171,29 @@
  .memrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
  .memrow:last-child{border-bottom:0}
  .memrow .tx{flex:1;min-width:0}
+ /* 多会话工具栏：当前对话标题 + 新对话 + 历史对话（与 Muse 聊天主页同形） */
+ .chat-tools{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+ .chat-tools .ct-title{flex:1;min-width:0;text-align:center;font-weight:700;font-size:15px;color:var(--deep);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .chat-tools button{min-height:36px;padding:6px 12px;font-size:13px;border-radius:99px}
+ /* 消息操作行：复制 / 重新生成 / 编辑重发（不入存档，恢复时按消息重挂） */
+ .msgops{display:flex;gap:6px;margin-top:7px}
+ .msgops button{min-height:28px;padding:2px 10px;font-size:12px;border-radius:99px;
+  background:rgba(20,16,40,.06);color:var(--gray)}
+ .msg.me .msgops{justify-content:flex-end}
+ .msg.me .msgops button{background:rgba(255,255,255,.35);color:var(--deep)}
+ .msgops button:active{opacity:.6}
+ /* 历史对话列表 */
+ .chat-item{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;
+  padding:12px 14px;margin:0 0 10px;cursor:pointer;box-shadow:0 1px 2px rgba(20,16,40,.05)}
+ .chat-item .tx{flex:1;min-width:0}
+ .chat-item .t1{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .chat-item .t2{color:var(--gray);font-size:12px;margin-top:2px}
+ .chat-item button{min-height:32px;padding:4px 10px;font-size:12px;border-radius:99px;flex:none}
+ .typing i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gray);
+  margin-left:3px;animation:tp 1s infinite}
+ .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+ @keyframes tp{0%,60%,100%{opacity:.25}30%{opacity:1}}
 </style></head><body>
 <header><b>OpenBizStock</b><span>OPEN 进销存</span><button class="ai-btn" onclick="openAI()">问 AI</button><span class="dot" id="conn"></span></header>
 <main>
@@ -186,13 +209,14 @@
       业务数据以汇报卡/提议卡/结果卡出现在对话流里，不再是仪表盘数字墙。 -->
  <section class="page" id="page-today">
   <div class="card" id="upd-card" style="display:none;border:2px solid var(--brand)"><h3 id="upd-title">有新版本</h3><div class="muted" id="upd-note"></div><div class="btnrow"><button onclick="downloadUpdate()">下载新版</button><button class="ghost" onclick="document.getElementById('upd-card').style.display='none'">以后再说</button></div></div>
+  <div class="chat-tools"><button class="ghost" onclick="newChat()">＋ 新对话</button><div class="ct-title" id="chat-title">新对话</div><button class="ghost" onclick="openChatList()">历史对话</button></div>
   <div class="chat-stream" id="chat-stream">
    <div id="chat-live"></div>
    <div class="home-msgs" id="home-msgs"></div>
   </div>
   <div class="chat-dock">
    <div class="chatbar"><button class="cb-plus" aria-label="快捷办理" onclick="cbMenu(this)">+</button><input id="ai-quick" placeholder="直接说明需办理事项，例如：给老王下单 4 件柜体" oninput="cbState(this)" onkeydown="if(event.key==='Enter')quickAI()"><button class="cb-send" aria-label="发送" disabled onclick="quickAI()">↑</button></div>
-   <div class="chips">
+   <div class="chips" id="quick-chips">
     <button onclick="askAI('今日汇报')">今日汇报</button>
     <button onclick="askAI('欠款查询')">欠款查询</button>
     <button onclick="askAI('低库存预警')">低库存预警</button>
@@ -293,9 +317,16 @@
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
-  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.22 · 数据在你自己机器上</p>
+  <p class="muted" style="text-align:center;margin-top:16px">OpenBizStock 0.1.23 · 数据在你自己机器上</p>
  </section>
 </main>
+
+<div class="sheet" id="chat-sheet"><div class="box">
+ <div class="hd"><b>历史对话</b><span style="opacity:.8;font-size:12px;margin-left:8px">本机保存</span>
+ <button onclick="closeChatList()">关闭</button></div>
+ <div class="msgs" id="chat-list"></div>
+ <div style="padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)" class="muted">对话保存在本机：最近 30 个对话、每个对话最近 60 条消息，更早的自动清理。AI 档案记忆跨对话保留，不混入单个对话内容。</div>
+</div></div>
 
 <div class="sheet" id="ai-sheet"><div class="box">
  <div class="hd"><b>AI 助手</b><span style="opacity:.8;font-size:12px;margin-left:8px">起草后经您确认生效</span>
@@ -354,8 +385,25 @@ async function refresh(){
     const rulepack=await api('/api/rule-packs/policy-check').catch(()=>({}));
     DATA={stock,orders,props,alerts,moves,skus,partners,receivables,reminders,books,briefing,memories,profile,rulepack};
     $('conn').textContent='';
-    renderAll();
+    renderAll(); renderChips();
   }catch(e){ $('conn').textContent='连接异常'; const cl=$('chat-live'); if(cl) cl.innerHTML='<div class="chat-card"><span class="err">连接异常：'+e.message+'</span></div>'; }
+}
+// 快捷问句按当前真实数据动态生成：有待办/欠款/低库存才出现对应问句
+function renderChips(){
+  const box=$('quick-chips'); if(!box) return;
+  const chips=[['今日汇报','今日汇报']];
+  const dueN=(DATA.receivables||[]).filter(r=>Number(r.due||0)>0).length;
+  if(dueN) chips.push(['欠款查询','欠款查询 · '+dueN+' 笔']);
+  const lowN=(DATA.alerts||[]).length;
+  if(lowN) chips.push(['低库存预警','库存预警 · '+lowN]);
+  const todoN=(DATA.reminders||[]).length;
+  if(todoN) chips.push(['今日汇报','待办事项 · '+todoN+' 件']);
+  const pendN=(DATA.props||[]).length;
+  if(pendN) chips.push(['今日汇报','待确认建议 · '+pendN]);
+  chips.push(['你记住了什么','AI 记住了什么'],['新建货品','新建货品']);
+  box.innerHTML='';
+  chips.forEach(([q,label])=>{ const b=document.createElement('button');
+    b.textContent=label; b.onclick=()=>askAI(q); box.appendChild(b); });
 }
 function renderProfile(){
   const pf=DATA.profile||{}; const el=$('profile-body'); if(!el) return;
@@ -1022,24 +1070,159 @@ function aiSay(text,buttons){
     buttons.forEach(b=>{ const btn=document.createElement('button');
       btn.textContent=b[0]; if(b[2])btn.className='ghost'; btn.onclick=b[1]; r.appendChild(btn); });
     d.appendChild(r); }
-  const box=$(_aiBox); box.appendChild(d); scrollChat(); saveChat(); return d;
+  const box=$(_aiBox); box.appendChild(d);
+  if(_aiBox==='home-msgs') attachOps(d);
+  scrollChat(); saveChat(); return d;
 }
 function meSay(text){ const d=document.createElement('div'); d.className='msg me';
   if(_aiBox==='home-msgs') d.appendChild(whoRow('您',true));
   const tx=document.createElement('div'); tx.textContent=text; d.appendChild(tx);
-  const box=$(_aiBox); box.appendChild(d); scrollChat(); saveChat(); }
-// 主页对话记录自动保存（本机浏览器存储）：重启续上；实时卡与待确认
-// 按钮不入存档（待确认建议由对话流顶部提议卡实时呈现，确认入口不丢）。
+  const box=$(_aiBox); box.appendChild(d);
+  if(_aiBox==='home-msgs'){ attachOps(d); autoTitle(text); }
+  scrollChat(); saveChat(); }
+// ---- 多会话（与 Muse 一样：新建/历史/切换/重命名/删除）----
+// 对话按会话保存在本机：最近 30 个会话、每会话最近 60 条消息，更早自动
+// 清理。标题由首条用户消息自动生成，可在历史列表改名。会话内上下文
+// （最近提到的客户/货品）只在本会话有效；跨会话靠 AI 档案记忆，不混内容。
+// 实时卡与待确认按钮不入存档（提议卡在对话流顶部实时呈现，确认入口不丢）。
+const CHAT_MAX_SESSIONS=30, CHAT_MAX_MSGS=60;
+let CHATS=null;
+function chatStoreLoad(){
+  if(CHATS) return CHATS;
+  let st=null;
+  try{ st=JSON.parse(localStorage.getItem('obs_chats_v2')||'null'); }catch(e){}
+  if(!st||!Array.isArray(st.list)||!st.list.length){
+    st={active:'',list:[]};
+    let legacy=''; try{ legacy=localStorage.getItem('obs_chat_html')||''; }catch(e){}
+    const one={id:'c'+Date.now().toString(36),title:'新对话',ts:Date.now(),html:legacy,ctx:{}};
+    st.list.push(one); st.active=one.id;
+  }
+  CHATS=st; return st;
+}
+function chatPersist(){ try{ localStorage.setItem('obs_chats_v2',JSON.stringify(CHATS)); }catch(e){} }
+function curChat(){ const st=chatStoreLoad();
+  return st.list.find(c=>c.id===st.active)||st.list[0]; }
+function snapshotHTML(){
+  const box=$('home-msgs'); if(!box) return '';
+  const clone=box.cloneNode(true);
+  clone.querySelectorAll('#brief-bubble,.btnrow,.msgops').forEach(e=>e.remove());
+  while(clone.children.length>CHAT_MAX_MSGS) clone.removeChild(clone.firstChild);
+  return clone.innerHTML;
+}
 function saveChat(){
-  try{ const box=$('home-msgs'); if(!box) return;
-    const clone=box.cloneNode(true);
-    clone.querySelectorAll('#brief-bubble,.btnrow').forEach(e=>e.remove());
-    while(clone.children.length>60) clone.removeChild(clone.firstChild);
-    localStorage.setItem('obs_chat_html',clone.innerHTML);
+  try{ const c=curChat(); if(!c) return;
+    c.html=snapshotHTML(); c.ts=Date.now();
+    const st=chatStoreLoad();
+    st.list.sort((a,b)=>(a.id===st.active?0:1)-(b.id===st.active?0:1)||b.ts-a.ts);
+    while(st.list.length>CHAT_MAX_SESSIONS){
+      const victim=st.list.filter(x=>x.id!==st.active).sort((a,b)=>a.ts-b.ts)[0];
+      if(!victim) break; st.list.splice(st.list.indexOf(victim),1);
+    }
+    chatPersist(); renderChatTitle();
   }catch(e){}
 }
+function renderChatTitle(){ const c=curChat(); const t=$('chat-title');
+  if(t&&c) t.textContent=c.title||'新对话'; }
+function autoTitle(text){ const c=curChat(); if(!c) return;
+  if(!c.title||c.title==='新对话'){ c.title=String(text).trim().slice(0,18)||'新对话'; renderChatTitle(); } }
 function restoreChat(){
-  try{ const h=localStorage.getItem('obs_chat_html'); if(h) $('home-msgs').innerHTML=h; }catch(e){}
+  const c=curChat(); if(!c) return;
+  $('home-msgs').innerHTML=c.html||'';
+  $('home-msgs').querySelectorAll('.msg').forEach(attachOps);
+  renderChatTitle();
+}
+function newChat(){
+  saveChat();
+  const st=chatStoreLoad();
+  const c={id:'c'+Date.now().toString(36)+Math.floor(Math.random()*999),title:'新对话',ts:Date.now(),html:'',ctx:{}};
+  st.list.unshift(c); st.active=c.id; chatPersist();
+  $('home-msgs').innerHTML=''; renderChatTitle();
+  aiSay('新对话已开始。直接说要办的事，例如：给老王下单 4 件柜体、欠款查询、查最新政策。');
+  const stEl=$('chat-stream'); if(stEl) stEl.scrollTop=0;
+  const inp=$('ai-quick'); if(inp) inp.focus();
+}
+function switchChat(id){
+  saveChat();
+  const st=chatStoreLoad(); if(!st.list.some(c=>c.id===id)) return;
+  st.active=id; chatPersist(); closeChatList(); restoreChat();
+  const stEl=$('chat-stream'); if(stEl) stEl.scrollTop=1e9;
+}
+function renameChat(id){
+  const st=chatStoreLoad(); const c=st.list.find(x=>x.id===id); if(!c) return;
+  const t=prompt('重命名对话',c.title||'');
+  if(t===null||!t.trim()) return;
+  c.title=t.trim().slice(0,40); chatPersist(); openChatList(); renderChatTitle();
+}
+function deleteChat(id){
+  const st=chatStoreLoad(); const c=st.list.find(x=>x.id===id); if(!c) return;
+  if(!confirm('删除对话「'+(c.title||'新对话')+'」？删除后无法恢复。')) return;
+  st.list=st.list.filter(x=>x.id!==id);
+  if(!st.list.length){ st.list.push({id:'c'+Date.now().toString(36),title:'新对话',ts:Date.now(),html:'',ctx:{}}); }
+  if(st.active===id){ st.active=st.list[0].id; restoreChat(); }
+  chatPersist(); openChatList(); renderChatTitle();
+}
+function openChatList(){
+  saveChat();
+  const st=chatStoreLoad();
+  const box=$('chat-list'); box.innerHTML='';
+  const items=[...st.list].sort((a,b)=>b.ts-a.ts);
+  if(!items.length){ box.innerHTML='<div class="empty">暂无历史对话</div>'; }
+  items.forEach(c=>{
+    const n=(c.html.match(/class="msg/g)||[]).length;
+    const d=document.createElement('div'); d.className='chat-item';
+    const tx=document.createElement('div'); tx.className='tx';
+    const t1=document.createElement('div'); t1.className='t1';
+    t1.textContent=(c.title||'新对话')+(c.id===st.active?'（当前）':'');
+    const t2=document.createElement('div'); t2.className='t2';
+    const dt=new Date(c.ts);
+    t2.textContent=dt.toLocaleDateString()+' '+String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0')+' · '+n+' 条消息';
+    tx.appendChild(t1); tx.appendChild(t2); d.appendChild(tx);
+    const rb=document.createElement('button'); rb.className='ghost'; rb.textContent='改名';
+    rb.onclick=e=>{ e.stopPropagation(); renameChat(c.id); };
+    const db=document.createElement('button'); db.className='ghost'; db.textContent='删除';
+    db.onclick=e=>{ e.stopPropagation(); deleteChat(c.id); };
+    d.appendChild(rb); d.appendChild(db);
+    d.onclick=()=>switchChat(c.id);
+    box.appendChild(d);
+  });
+  $('chat-sheet').classList.add('on');
+}
+function closeChatList(){ $('chat-sheet').classList.remove('on'); }
+// ---- 消息操作：复制 / 重新生成 / 编辑重发 ----
+function msgText(el){
+  const c=el.cloneNode(true);
+  c.querySelectorAll('.who,.msgops,.btnrow').forEach(e=>e.remove());
+  return c.textContent.trim();
+}
+function attachOps(el){
+  if(!el||el.querySelector('.msgops')||!el.classList.contains('msg')) return;
+  const bar=document.createElement('div'); bar.className='msgops';
+  const mk=(label,fn)=>{ const b=document.createElement('button'); b.textContent=label;
+    b.onclick=e=>{ e.stopPropagation(); fn(); }; bar.appendChild(b); };
+  mk('复制',async ()=>{ const t=msgText(el);
+    try{ await navigator.clipboard.writeText(t); }
+    catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta);
+      ta.select(); try{ document.execCommand('copy'); }catch(_){} ta.remove(); } });
+  if(el.classList.contains('me')){
+    mk('编辑重发',()=>{ const old=msgText(el);
+      const nt=prompt('编辑后重新发送',old);
+      if(nt===null||!nt.trim()||nt.trim()===old) return;
+      let n=el; const kill=[el];
+      while((n=n.nextElementSibling)) kill.push(n);
+      kill.forEach(x=>x.remove()); saveChat();
+      handleAI(nt.trim(),'home-msgs'); });
+  }else{
+    mk('重新生成',()=>{ let prev=el.previousElementSibling;
+      while(prev&&!(prev.classList&&prev.classList.contains('me'))) prev=prev.previousElementSibling;
+      if(!prev){ alert('找不到对应的上一条提问，无法重新生成。'); return; }
+      const t=msgText(prev);
+      let n=el; const kill=[];
+      while(n){ kill.push(n); n=n.nextElementSibling;
+        if(n&&n.classList&&n.classList.contains('me')) break; }
+      kill.forEach(x=>x.remove()); saveChat();
+      handleAI(t,'home-msgs',{skipMe:true}); });
+  }
+  el.appendChild(bar);
 }
 // 开通互斥（结构锁）：开通页打开且流程未完成时（含选方式、答题、待确认
 // 方案、改配置任一阶段），一切打字只进开通状态机，业务指令通道关闭——
@@ -1050,7 +1233,9 @@ function obActive(){
   if(obEdit) return true;
   return !key;
 }
-async function handleAI(text,box){
+let _aiCtl=null; // 停止生成：中止正在进行的云端理解
+async function handleAI(text,box,opts){
+  opts=opts||{};
   _aiBox=box||'home-msgs';
   if(obActive()){
     closeAI(); go('onboard');
@@ -1059,22 +1244,35 @@ async function handleAI(text,box){
       '<p class="err">开通还没完成：刚才的话已留在这里，不会当作下单、收款等业务指令处理。请先完成当前这一步。</p>'); }
     return;
   }
-  meSay(text);
-  const wait=aiSay('正在理解…');
+  if(!opts.skipMe) meSay(text);
+  const wait=aiSay('正在理解');
+  const dots=document.createElement('span'); dots.className='typing';
+  dots.innerHTML='<i></i><i></i><i></i>'; wait.appendChild(dots);
+  _aiCtl=new AbortController();
+  if(_aiBox==='home-msgs'){
+    const sb=document.createElement('button'); sb.className='ghost'; sb.textContent='停止生成';
+    sb.style.cssText='min-height:30px;padding:2px 12px;font-size:12px;margin-left:10px';
+    sb.onclick=()=>{ if(_aiCtl) _aiCtl.abort(); };
+    wait.appendChild(sb);
+  }
   // Deterministic archive-memory commands never depend on cloud parsing
   let intent=localParse(text);
   if(!['remember','forget','query_memory','briefing','reminder_pref'].includes(intent.action)){
     try{ const c=await cloudParse(text); if(c&&c.action&&c.action!=='unknown') intent=c; }catch(e){}
   }
+  const stopped=_aiCtl&&_aiCtl.signal.aborted; _aiCtl=null;
   wait.remove();
+  if(stopped){ aiSay('已停止生成，没有产生任何改动。'); return; }
   await runIntent(intent,text);
 }
 async function cloudParse(text){
   const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),9000);
+  if(_aiCtl) _aiCtl.signal.addEventListener('abort',()=>ctl.abort());
   try{
     const r=await fetch('https://openbizstock.com/api/ai/parse',{method:'POST',
       headers:{'Content-Type':'application/json'},signal:ctl.signal,
       body:JSON.stringify({text,
+        context:sessionContextTexts(),
         items:DATA.skus.map(s=>({code:s.code,name:s.product_name})),
         partners:DATA.partners.map(p=>({name:p.name,roles:p.roles})),
         memories:(DATA.memories||[]).filter(m=>m.kind!=='context').map(m=>m.subject+'：'+m.content)})});
@@ -1137,6 +1335,12 @@ async function proposeAndConfirm(type,payload,summary){
         aiSay('已取消，没有改动。'); },1]]);
   }catch(e){ aiSay('起草没成功：'+e.message+'。也可以用表单手动办理。'); }
 }
+function sessionContextTexts(){
+  try{ const box=$('home-msgs'); if(!box) return [];
+    return [...box.querySelectorAll('.msg')].slice(-6).map(m=>msgText(m)).filter(Boolean);
+  }catch(e){ return []; }
+}
+function sessCtx(){ const c=curChat(); if(!c) return {}; if(!c.ctx) c.ctx={}; return c.ctx; }
 async function runIntent(it,text){
   if(!it) it={action:'unknown'};
   // 对话要点沉淀到客户档案，重启后 AI 仍记得上次事项
@@ -1172,8 +1376,9 @@ async function runIntent(it,text){
       aiSay(DATA.reminders.length?'今天要办：\n'+DATA.reminders.slice(0,5).map(r=>'· '+r.title).join('\n')
         :'今天没有待发货、待收款和断货提醒。'); break; }
     case 'query_stock': {
-      const sku=findSku(it.item||text);
-      if(sku){ const r=DATA.stock.find(x=>x.sku_id===sku.id);
+      let sku=findSku(it.item||text);
+      if(!sku&&/(它|这个|那款|刚才)/.test(text)&&sessCtx().sku) sku=findSku(sessCtx().sku);
+      if(sku){ sessCtx().sku=sku.code; const r=DATA.stock.find(x=>x.sku_id===sku.id);
         aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+(r?r.on_hand:0)+
           '，已被订单预留 '+(r?r.reserved:0)+'，可承诺 '+(r?r.committable:0)+'。'); }
       else aiSay('库存总览：共 '+DATA.stock.length+' 种货，可承诺 '+
@@ -1192,8 +1397,16 @@ async function runIntent(it,text){
         '新建货品「'+it.name+'」'+(it.price?'，售价 '+money(it.price):'')+
         (it.openingQty?'，期初库存 '+it.openingQty+' 件':'')); break; }
     case 'create_order': {
-      const partner=findPartner(it.partner);
-      const sku=findSku(it.item);
+      let partner=findPartner(it.partner);
+      let sku=findSku(it.item);
+      const ctx=sessCtx();
+      // 会话内指代：本条没点名时沿用本会话最近提到的客户/货品，并明示
+      let ctxNote='';
+      if(!partner&&ctx.partner){ const p=findPartner(ctx.partner);
+        if(p){ partner=p; ctxNote='（按本会话上文的客户「'+p.name+'」）'; } }
+      if(!sku&&ctx.sku){ const k=findSku(ctx.sku); if(k){ sku=k; } }
+      if(partner) ctx.partner=partner.name;
+      if(sku) ctx.sku=sku.code;
       if(!sku){ aiSay('没对上货品。请说清货品名或编码，或先新建货品。'); break; }
       if(!it.qty){ aiSay('请告诉我数量，例如：给老王下单 4 件 '+sku.code+'。'); break; }
       await proposeAndConfirm('create_order',{type:'sales',
@@ -1201,7 +1414,7 @@ async function runIntent(it,text){
         warehouseId:DATA.stock[0]&&DATA.stock[0].warehouse_id,
         lines:[{skuId:sku.id,qty:it.qty,unitPrice:it.price||undefined}]},
         '新建订单：'+(partner?partner.name+'，':'')+(sku.product_name||sku.code)+' × '+it.qty+
-        '（草稿，确认订单后留住库存）'); break; }
+        '（草稿，确认订单后留住库存）'+ctxNote); break; }
     case 'record_payment': {
       const partner=findPartner(it.partner);
       const cand=DATA.orders.filter(o=>o.due>0&&o.status!=='cancelled'&&o.status!=='draft'
@@ -1224,7 +1437,7 @@ go(key?'today':'onboard');
 refresh().then(()=>{ const st=$('chat-stream'); if(st) st.scrollTop=1e9; });
 
 // ---- 版本更新提示：打开时查官网最新版，有新版一键下载，不停在旧版无感知 ----
-const APP_VERSION='0.1.22'; let _updUrl='https://openbizstock.com/zh/#download';
+const APP_VERSION='0.1.23'; let _updUrl='https://openbizstock.com/zh/#download';
 function downloadUpdate(){ window.open(_updUrl); }
 (async()=>{ try{
   const r=await fetch('https://openbizstock.com/version.json',{cache:'no-store'}); if(!r.ok) return;
