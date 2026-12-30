@@ -173,6 +173,42 @@ fn proposal_books_only_after_confirm() {
 }
 
 #[test]
+fn update_sku_proposal_sets_reorder_point_only_after_confirm() {
+    // Regression (2026-12-30 supermarket acceptance): "set my safety stock"
+    // had no path at all — reorder point was creation-time only, so the chat
+    // AI filed the request as a memo and nothing ever alerted. The update_sku
+    // proposal books nothing until a human confirms, then alerts use it.
+    let (core, auth, _wh, sku) = setup();
+    assert_eq!(core.get_sku(&auth, &sku).unwrap()["reorder_milli"], 10000);
+    let p = core
+        .create_proposal(
+            &auth,
+            "update_sku",
+            &json!({"skuId": sku, "reorderPoint": 130}),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        core.get_sku(&auth, &sku).unwrap()["reorder_milli"],
+        10000,
+        "unconfirmed proposal must not change the sku"
+    );
+    core.decide_proposal(&auth, p["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert_eq!(core.get_sku(&auth, &sku).unwrap()["reorder_milli"], 130000);
+    // Stock is 100, reorder point now 130 -> low_stock alert fires.
+    let alerts = core.alerts(&auth, 90).unwrap();
+    assert!(alerts
+        .iter()
+        .any(|a| a["type"] == "low_stock" && a["code"] == "HINGE-1"));
+    // Direct REST-side update path shares the same inner function.
+    let u = core
+        .update_sku(&auth, &sku, &json!({"reorderPoint": 5}))
+        .unwrap();
+    assert_eq!(u["reorder_milli"], 5000);
+}
+
+#[test]
 fn price_snapshot_pinned() {
     let (core, auth, wh, sku) = setup();
     let list = core.create_price_list(&auth, "List", "USD").unwrap();
@@ -467,6 +503,7 @@ fn business_proposals_closed_until_onboarding_done() {
     for ptype in [
         "create_order",
         "adjust_stock",
+        "update_sku",
         "create_partner",
         "create_item",
         "record_payment",

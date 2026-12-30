@@ -20,11 +20,18 @@ export default {
       const text = String(d.text||"").slice(0,500);
       if (!text || !env.AI) return Response.json({intent:{action:"unknown"}});
       const sys = "You parse inventory commands (Chinese or English) into JSON only, no prose. " +
-        "Actions: query_stock{item}, query_due{}, query_alerts{}, briefing{}, query_memory{}, " +
+        "Actions: query_stock{item: string, item code or name}, query_due{}, query_alerts{}, briefing{}, query_memory{}, " +
         "remember{content}, forget{content}, " +
         "create_partner{name,role:customer|supplier|dealer,phone,email}, " +
-        "create_item{name,code,price,openingQty}, " +
-        "create_order{partner,item,qty,price}, record_payment{partner,amount}, unknown{}. " +
+        "create_item{name,code,category,price,openingQty,reorderPoint}, " +
+        "create_order{partner,item,qty,price}, create_purchase{partner,item,qty,price}, " +
+        "set_reorder{item,reorderPoint}, adjust_stock{item,delta,targetQty}, " +
+        "update_profile{patch:{storeName,storeNameEn,address,phone,hours,taxName,taxRate}}, " +
+        "create_user{name,role}, setup_integration{}, " +
+        "record_payment{partner,amount}, unknown{}. " +
+        "An employee/staff request (员工) is create_user, never create_partner. " +
+        "A safety-stock / reorder-point request (安全库存) is set_reorder, never remember. " +
+        "Store identity, address, phone, hours and tax-rate statements are update_profile, never remember. " +
         "Use exact item codes/names and partner names from context when they match. " +
         "Numbers as numbers. Missing fields null. Output one JSON object.";
       try {
@@ -35,7 +42,7 @@ export default {
         const raw = typeof out.response === "string" ? out.response : JSON.stringify(out.response||out||{});
         const m = raw.match(/\{[\s\S]*\}/);
         const intent = m ? JSON.parse(m[0]) : {action:"unknown"};
-        const ok = ["query_stock","query_due","query_alerts","create_partner","create_item","create_order","record_payment","briefing","query_memory","remember","forget","unknown"];
+        const ok = ["query_stock","query_due","query_alerts","create_partner","create_item","create_order","create_purchase","set_reorder","adjust_stock","update_profile","create_user","setup_integration","record_payment","briefing","query_memory","remember","forget","unknown"];
         if (!ok.includes(intent.action)) intent.action = "unknown";
         return Response.json({intent});
       } catch(e) { return Response.json({intent:{action:"unknown"}, aiError:String(e).slice(0,200)}); }

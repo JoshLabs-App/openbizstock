@@ -562,6 +562,61 @@ impl<S: Store> Core<S> {
         self.store
             .write(|db| self.create_sku_inner(db, auth, product_id, code, opts))
     }
+    /// Update mutable SKU fields (reorder point / max level / unit / barcode).
+    /// Before this, a SKU's reorder point could only be set at creation time,
+    /// so "set my safety stock" had no path through chat, UI or API at all.
+    pub fn update_sku(&self, auth: &Auth, sku_id: &str, opts: &Value) -> R<Value> {
+        self.store
+            .write(|db| self.update_sku_inner(db, auth, sku_id, opts))
+    }
+    fn update_sku_inner(
+        &self,
+        db: &Connection,
+        auth: &Auth,
+        sku_id: &str,
+        opts: &Value,
+    ) -> R<Value> {
+        let sku = self.must(
+            self.one(
+                db,
+                "SELECT * FROM skus WHERE id=? AND tenant_id=?",
+                &[&sku_id, &auth.tenant_id],
+            )?,
+            "sku",
+        )?;
+        let reorder = opts["reorderPoint"].as_f64().map(Qty::from_units);
+        let max = opts["maxLevel"].as_f64().map(Qty::from_units);
+        let reorder_milli = reorder
+            .map(|q| q.0)
+            .unwrap_or_else(|| sku["reorder_milli"].as_i64().unwrap_or(0));
+        let max_milli: Option<i64> = match max {
+            Some(q) => Some(q.0),
+            None => sku["max_milli"].as_i64(),
+        };
+        let unit = opts["unit"]
+            .as_str()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| sku["unit"].as_str().unwrap_or("pcs").to_string());
+        let barcode: Option<String> = match opts.get("barcode") {
+            Some(Value::Null) => None,
+            Some(v) => v.as_str().map(|s| s.to_string()),
+            None => sku["barcode"].as_str().map(|s| s.to_string()),
+        };
+        db.execute(
+            "UPDATE skus SET reorder_milli=?, max_milli=?, unit=?, barcode=? WHERE id=? AND tenant_id=?",
+            params![reorder_milli, max_milli, unit, barcode, sku_id, auth.tenant_id],
+        )?;
+        self.audit(
+            db,
+            &auth.tenant_id,
+            &auth.actor,
+            "sku.update",
+            "sku",
+            sku_id,
+            Some(opts),
+        );
+        self.get_sku_inner(db, auth, sku_id)
+    }
     fn create_sku_inner(
         &self,
         db: &Connection,
@@ -2095,9 +2150,10 @@ impl<S: Store> Core<S> {
     /// structural: it holds for the admin UI, the built-in AI and MCP
     /// alike, because all of them go through create_proposal.
     fn require_onboarded(&self, db: &Connection, auth: &Auth, ptype: &str) -> R<()> {
-        const BUSINESS: [&str; 6] = [
+        const BUSINESS: [&str; 7] = [
             "create_order",
             "adjust_stock",
+            "update_sku",
             "create_partner",
             "create_item",
             "record_payment",
@@ -2333,6 +2389,12 @@ impl<S: Store> Core<S> {
                 auth,
                 payload["orderId"].as_str().unwrap_or_default(),
                 payload["reason"].as_str().unwrap_or_default(),
+            ),
+            "update_sku" => self.update_sku_inner(
+                db,
+                auth,
+                payload["skuId"].as_str().unwrap_or_default(),
+                payload,
             ),
             "adjust_stock" => self.adjust_stock_inner(
                 db,

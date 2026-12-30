@@ -98,7 +98,7 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/partners/{id}", get(get_partner))
         .route("/api/products", post(create_product))
         .route("/api/skus", get(list_skus).post(create_sku))
-        .route("/api/skus/{id}", get(get_sku))
+        .route("/api/skus/{id}", get(get_sku).put(update_sku))
         .route(
             "/api/warehouses",
             get(list_warehouses).post(create_warehouse),
@@ -296,6 +296,16 @@ async fn get_sku(
     Path(id): Path<String>,
 ) -> Api<Json<Value>> {
     ok(st.core.get_sku(&auth(&st, &h)?, &id)?)
+}
+async fn update_sku(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.update_sku(&a, &id, &b)?)
 }
 async fn create_sku(
     State(st): State<AppState>,
