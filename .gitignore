@@ -12,3 +12,7 @@ backups/
 *.log
 .DS_Store
 .sim/
+
+# iOS shell: staged Rust static library (rebuilt by scripts/build-ios-lib.sh)
+ios/Frameworks/*.a
+ios/Frameworks/*.h
