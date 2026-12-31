@@ -7,6 +7,12 @@
 - 发布层 `python3 scripts/check.py release`：fmt + clippy -D warnings + 全测试 + 页面契约 + 依赖方向，发布前必跑，红不发布。
 - 夜间变更层 `python3 scripts/check.py nightly`：只查当天有提交变更时跑全测试+页面契约，无变更跳过。
 
+## 相关入口（工程档案）
+
+- 流程测试入口：`scripts/test-flows.sh`——本机起服务（临时库 + 演示种子），用真实 HTTP 走完「查库存 → AI 提议 → 真人确认落账」全链并验权限红线（坏钥匙 401、AI 直写/自确认 403、确认后库存按提议变动），不连线上。
+- 发后回归：`scripts/post-deploy-check.sh [--expect-version X.Y.Z]` 探线上官网通道（首页/中文页/version.json/四平台下载直链）；逐条清单见 `docs/POST-DEPLOY-CHECKS.md`，与 `docs/release-fix-registry.json` 的 probe 对应。
+- 发布纪律：`docs/PUBLISH-STANDARD.md`（四条 + 先发布再审查）；架构：`docs/ARCHITECTURE.md`；术语：`docs/GLOSSARY.md`。
+
 ## 按本软件特殊性的检查内容
 - 库存流水只追加：ledger_append_only_and_rebuildable、ledger_rebuild_property、double_reversal_rejected、atomicity_rollback_on_failure。
 - 占用发货守恒：committable_formula、concurrency_never_over_reserves、reservation_lifecycle_partial_ship、cancel_reverses_reservation、double_confirm_rejected_reservation_once。
