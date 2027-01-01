@@ -238,7 +238,9 @@
    "channels": [
     "site"
    ],
-   "commits": [],
+   "commits": [
+    "dc9acb0"
+   ],
    "probe": "curl 线上六页逐项核对：品牌归属句、四产品链接域名、mailto:hello@openbizbooks.com、© 2027 OpenBizAI 均在，cabinetx.app 计数为 0、cabinetx.com 在两首页各 2 处；页尾五链接逐个实点（四产品官网 200，cabinetx.com 域名正确、根路径当时返回 404 属对方站点状态）；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变；桌面/移动全页截图存 your_files/openbizstock-shots/site-family-footer-*"
   }
  ],
