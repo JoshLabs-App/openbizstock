@@ -230,6 +230,16 @@
    ],
    "commits": [],
    "probe": "curl 线上 / 与 /zh/ 均 200 且含 id=\"custom\" 区块与指向 #setup-form 的入口；post-deploy-check.sh 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
+  },
+  {
+   "id": "site-family-footer-standard",
+   "title": "按家族站点规范补齐官网页尾标准件：OpenBizAI 品牌归属、四件套兄弟产品（Mart 管单/Stock 管货/HR 管人/Books 管钱，均带官方域名链接）、官方邮箱 mailto 明文、© 2027 OpenBizAI；家族区补 OpenBizMart 与 OpenBizHR 两张卡；CabinetX 链接全站由 cabinetx.app 改为 cabinetx.com；六页（首页/技术页/隐私页 × 中英）同步",
+   "version": "site-2027-01-01",
+   "channels": [
+    "site"
+   ],
+   "commits": [],
+   "probe": "curl 线上六页逐项核对：品牌归属句、四产品链接域名、mailto:hello@openbizbooks.com、© 2027 OpenBizAI 均在，cabinetx.app 计数为 0、cabinetx.com 在两首页各 2 处；页尾五链接逐个实点（四产品官网 200，cabinetx.com 域名正确、根路径当时返回 404 属对方站点状态）；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变；桌面/移动全页截图存 your_files/openbizstock-shots/site-family-footer-*"
   }
  ],
  "note": "已上线修复登记册（发布标准第 3 条，docs/PUBLISH-STANDARD.md）：每个条目的 commit 必须始终是待发 HEAD 的祖先；缺一个就拦发布，防旧盖新。新增线上修复后必须在同批登记（commit 用完整或可唯一识别的短哈希）。probe 写明发后回归怎么验。2026-12-30 本仓历史整合为压缩提交，v0.1.0–v0.1.23 期间的修复按其在当前历史中的承载 commit 登记。",
