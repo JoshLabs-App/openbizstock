@@ -250,7 +250,9 @@
    "channels": [
     "site"
    ],
-   "commits": [],
+   "commits": [
+    "febc9de"
+   ],
    "probe": "部署以线上现行 Worker 为底替换，部署后载荷与本地 site/worker.js 逐字一致；线上六页逐页回读：cabinetx.com 计数全站 0，cabinetx.app 在 / 与 /zh/ 各 2 处（href 均为 https://cabinetx.app），技术页/隐私页中英四页无 CabinetX 链接为 0；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
   }
  ],
