@@ -242,6 +242,16 @@
     "dc9acb0"
    ],
    "probe": "curl 线上六页逐项核对：品牌归属句、四产品链接域名、mailto:hello@openbizbooks.com、© 2027 OpenBizAI 均在，cabinetx.app 计数为 0、cabinetx.com 在两首页各 2 处；页尾五链接逐个实点（四产品官网 200，cabinetx.com 域名正确、根路径当时返回 404 属对方站点状态）；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变；桌面/移动全页截图存 your_files/openbizstock-shots/site-family-footer-*"
+  },
+  {
+   "id": "site-cabinetx-domain-revert",
+   "title": "紧急更正：用户确认 cabinetx.com 不是本方域名（属他人所有），「以 cabinetx.com 为准」口径作废；官网全站 CabinetX 链接由 cabinetx.com 全部改回 cabinetx.app（两首页各 2 处，共 4 处），其余域名未动",
+   "version": "site-2027-01-01",
+   "channels": [
+    "site"
+   ],
+   "commits": [],
+   "probe": "部署以线上现行 Worker 为底替换，部署后载荷与本地 site/worker.js 逐字一致；线上六页逐页回读：cabinetx.com 计数全站 0，cabinetx.app 在 / 与 /zh/ 各 2 处（href 均为 https://cabinetx.app），技术页/隐私页中英四页无 CabinetX 链接为 0；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
   }
  ],
  "note": "已上线修复登记册（发布标准第 3 条，docs/PUBLISH-STANDARD.md）：每个条目的 commit 必须始终是待发 HEAD 的祖先；缺一个就拦发布，防旧盖新。新增线上修复后必须在同批登记（commit 用完整或可唯一识别的短哈希）。probe 写明发后回归怎么验。2026-12-30 本仓历史整合为压缩提交，v0.1.0–v0.1.23 期间的修复按其在当前历史中的承载 commit 登记。",
