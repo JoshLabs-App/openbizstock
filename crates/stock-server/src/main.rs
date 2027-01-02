@@ -2,8 +2,8 @@
 //!   openbizstock [serve]   REST API + admin UI (PORT, OBS_DB env)
 //!   openbizstock mcp       MCP server over stdio (OBS_API_KEY, OBS_DB env)
 //!   openbizstock seed      fictional demo data, prints admin API key once
-use stock_server::{mcp, seed_into, server};
 use stock_app::core::Core;
+use stock_server::{mcp, seed_into, server};
 use stock_store_sqlite::SqliteStore;
 
 fn must<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {

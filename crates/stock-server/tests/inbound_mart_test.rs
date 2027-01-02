@@ -19,7 +19,9 @@ fn slip() -> Value {
 /// FB-3005: 80 (mirrors the Mart seed), FB-3002: 10, FB-3001: 10.
 fn setup() -> (Core<SqliteStore>, Auth, String) {
     let core = Core::new(SqliteStore::open(":memory:").unwrap());
-    let t = core.create_tenant("Maple Bridge Market", "Admin", None).unwrap();
+    let t = core
+        .create_tenant("Maple Bridge Market", "Admin", None)
+        .unwrap();
     let auth = core.authenticate(t["apiKey"].as_str().unwrap()).unwrap();
     let wh = core.create_warehouse(&auth, "Main Warehouse").unwrap();
     let wh_id = wh["id"].as_str().unwrap().to_string();

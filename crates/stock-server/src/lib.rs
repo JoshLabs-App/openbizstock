@@ -168,9 +168,7 @@ pub fn seed_into(core: &Core<SqliteStore>) -> Option<serde_json::Value> {
 /// and API on 127.0.0.1:`port`. Blocks forever; call from a worker thread.
 pub fn run_embedded(db_path: &str, port: u16) -> Result<(), String> {
     std::env::set_var("OBS_BIND", "127.0.0.1");
-    let core = Core::new(
-        SqliteStore::open(db_path).map_err(|e| format!("open database: {e:?}"))?,
-    );
+    let core = Core::new(SqliteStore::open(db_path).map_err(|e| format!("open database: {e:?}"))?);
     if core.tenant_count().unwrap_or(0) == 0 {
         seed_into(&core);
     }

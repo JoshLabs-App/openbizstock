@@ -12,7 +12,10 @@ use std::os::raw::c_char;
 /// -1 on a bad argument. The server seeds fictional demo data on first
 /// run, exactly like the Android shell's first launch.
 // Exported C symbols keep their snake_case names by design.
+// Pointer validity is the C caller's contract (null is checked here);
+// the Swift side passes a live C string for the duration of the call.
 #[allow(non_snake_case)]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 #[no_mangle]
 pub extern "C" fn obs_start_server(db_path: *const c_char, port: u16) -> i32 {
     if db_path.is_null() {
