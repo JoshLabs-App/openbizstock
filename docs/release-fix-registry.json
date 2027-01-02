@@ -268,6 +268,19 @@
         "febc9de"
       ],
       "probe": "部署以线上现行 Worker 为底替换，部署后载荷与本地 site/worker.js 逐字一致；线上六页逐页回读：cabinetx.com 计数全站 0，cabinetx.app 在 / 与 /zh/ 各 2 处（href 均为 https://cabinetx.app），技术页/隐私页中英四页无 CabinetX 链接为 0；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
+    },
+    {
+      "id": "two-histories-merged",
+      "title": "两套历史合并为一条：GitHub main（发布线 43 提交）与本地线（23 提交）正式合流，任一侧成果无丢失",
+      "version": "0.1.23",
+      "channels": [
+        "repo"
+      ],
+      "commits": [
+        "4f38045",
+        "128761b"
+      ],
+      "probe": "Mac 上 scripts/check.py release 全绿（fmt/clippy -D warnings/cargo test/页面契约/依赖方向）；GitHub main 快进至合并提交且 CI 成功；官网 post-deploy-check 全绿"
     }
   ],
   "note": "已上线修复登记册（发布标准第 3 条，docs/PUBLISH-STANDARD.md）：每个条目的 commit 必须始终是待发 HEAD 的祖先；缺一个就拦发布，防旧盖新。新增线上修复后必须在同批登记（commit 用完整或可唯一识别的短哈希）。probe 写明发后回归怎么验。历史说明：2026-12-30 GitHub main 曾以快照提交 121725f（v0.1.23 全量快照）承载 v0.1.0–v0.1.23 期间修复，本地线同期以自身提交承载同一批修复；2027-01-01 两套历史正式合并为一条，两边提交均为现 main 的祖先，各条目 commits 已并集登记两边的承载提交；此后修复按各自真实 commit 登记。",
