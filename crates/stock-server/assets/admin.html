@@ -314,6 +314,9 @@
   <div class="card"><h3>为您专门配置 · US$199</h3>
    <p class="muted">真人跟进、按你的行业配好、协助完成第一笔订单。配不好全额退，199 可抵扣以后付费版。自己配置永远免费。</p>
    <button class="ghost" style="width:100%" onclick="goOnboard()">看两种开通方式</button></div>
+  <div class="card"><h3>按行业规矩定制</h3>
+   <p class="muted">计量单位、批次与效期、仓位安排、单据流程，各行业规矩不同。标准配置覆盖不了的部分，可按您的行业定制开发：先提交需求，我们评估后给出方案与排期，确认后再开始。</p>
+   <button class="ghost" style="width:100%" onclick="window.open('https://openbizstock.com/zh/#setup-form','_blank')">提交行业定制需求</button></div>
   <div class="sec">同系列 AI 自动化软件</div>
   <p class="muted" style="margin:0 4px 10px">三件套都由 AI 自动处理日常工作，您只需确认：设计订货、记账报税、管货备货，一套打通。</p>
   <div class="wall" id="wall"></div>
@@ -365,7 +368,7 @@ function go(p){
 function goOnboard(){ go('onboard'); obChoice(); }
 const NAMES={sales:'客户订单',purchase:'进货单',dealer_order:'经销商订单',return:'退货单',transfer:'调拨单',count:'盘点单',
  draft:'草稿',confirmed:'已确认',shipped:'已发货',received:'已收货',cancelled:'已取消',pending:'待确认',
- adjust_stock:'调库存建议',create_order:'建单建议',create_partner:'新建客户/供应商建议',create_item:'新建货品建议',record_payment:'登记收款建议',sync_books:'同步到账本建议',low_stock:'低库存预警',out_of_stock:'缺货',overstock:'库存积压',slow_moving:'滞销预警'};
+ adjust_stock:'调库存建议',update_sku:'货品设置建议',create_order:'建单建议',create_partner:'新建客户/供应商建议',create_item:'新建货品建议',record_payment:'登记收款建议',sync_books:'同步到账本建议',low_stock:'低库存预警',out_of_stock:'缺货',overstock:'库存积压',slow_moving:'滞销预警'};
 const nm=t=>NAMES[t]||t;
 const fmt=n=>Number(n||0).toLocaleString('en-US').replace(/,/g,'<span class="tsep">,</span>');
 const day=s=>String(s||'').slice(0,10);
@@ -626,7 +629,7 @@ function obClear(){ for(const k of Object.keys(obAns)) delete obAns[k]; obSave()
 obLoad();
 // [ob-parse-start] 纯函数：自由输入理解，返回 {value} 或 {clarify}
 function obClean(t){return String(t||'').trim().replace(/[。！!？?，,、；;：:]+$/,'')
-  .replace(/^(我|我们|咱|这边|公司)?(的)?(生意|业务|店|公司)?(在|是|位于|做的是|属于)?/,'').trim();}
+  .replace(/^(我们|咱们|我|咱|这边|公司)?(的)?(生意|业务|店|公司)?(在|是|位于|做的是|属于)?/,'').trim();}
 function obParse(key,raw){
   const t=obClean(raw); const low=t.toLowerCase();
   if(!t) return {clarify:'请直接打字回答，或点选上面的选项。'};
@@ -661,7 +664,7 @@ function obParse(key,raw){
     const f=hit([['橱柜',['橱柜','厨房柜','柜体']],['建材',['建材','建筑材料']],
       ['门窗',['门窗','窗户','防盗门']],['家具',['家具','沙发','桌椅']]]);
     if(f.length) return {value:f[0][1]};
-    const ind=t.replace(/^(做|卖|经营|行业是?)/,'').replace(/的$/,'').trim();
+    const ind=t.replace(/^(是|做|卖|经营|开|行业是?)/,'').replace(/的$/,'').trim();
     if(ind.length>=2&&ind.length<=12) return {value:ind}; // 五金、灯具等照单全收，先用通用版
     return {clarify:'请告诉我所属行业，例如：橱柜、五金、灯具。直接打字或点选都可以。'};
   }
@@ -723,6 +726,9 @@ function obParse(key,raw){
 function obQueue(){
   const q=[]; if(!obAns.region) q.push('region');
   if(obAns.region&&!OB_PACKS[obAns.region]){ if(!obAns.currency)q.push('currency'); if(!obAns.tax)q.push('tax'); }
+  // 内置包税率未定（如加拿大各省税率不同，包里 taxRate=null）：必须追问税，
+  // 否则开通完成税率仍为空、taxVerified=false，老板以为配好了其实没配。
+  if(obAns.region&&OB_PACKS[obAns.region]&&OB_PACKS[obAns.region].taxRate===null&&!obAns.tax) q.push('tax');
   for(const k of ['bizType','industry','warehouses','goods','pricing','goal']) if(!obAns[k]) q.push(k);
   return q;
 }
@@ -733,9 +739,9 @@ function obProfile(){
   return {region:obAns.region,
     currency:pack?pack.currency:(obAns.currencyCode||null),
     currencyName:pack?pack.currencyName:(obAns.currencyName||obAns.currency||null),
-    taxName:pack?pack.taxName:(obAns.taxName||null),
-    taxRate:pack?pack.taxRate:(obAns.taxRate===undefined?null:obAns.taxRate),
-    taxVerified:!!pack&&pack.taxRate!==null,
+    taxName:(obAns.taxName||(pack?pack.taxName:null)),
+    taxRate:(obAns.taxRate!==undefined&&obAns.taxRate!==null)?obAns.taxRate:(pack?pack.taxRate:null),
+    taxVerified:obAns.taxRate!==undefined&&obAns.taxRate!==null?true:(!!pack&&pack.taxRate!==null),
     packSource:pack?'builtin':'draft-unverified',
     language:pack?pack.language:'中文',
     bizType:obAns.bizType,industry:obAns.industry,
@@ -1029,7 +1035,7 @@ function renderBooks(){
 function openAI(prefill){
   $('ai-sheet').classList.add('on');
   if(!$('ai-msgs').children.length)
-    aiSay('您好，我是内置 AI 助手。直接说要办的事，例如：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n我先起草，经您确认后生效。也可以连接 Muse 问库存。');
+    aiSay('您好，我是内置 AI 助手。直接说要办的事，例如：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n配置类的事也可以直接说：\n· 把铰链的安全库存设成 100\n· 向华联批发订 200 件铰链\n· 加个员工小李，负责仓库收货\n· 我们店叫兴业超市，税率改成 13%\n· 对接我的网上超市 OpenBizMart\n我先起草，经您确认后生效。也可以连接 Muse 问库存。');
   if(prefill){ $('ai-input').value=prefill; }
   setTimeout(()=>$('ai-input').focus(),50);
 }
@@ -1255,10 +1261,30 @@ async function handleAI(text,box,opts){
     sb.onclick=()=>{ if(_aiCtl) _aiCtl.abort(); };
     wait.appendChild(sb);
   }
-  // Deterministic archive-memory commands never depend on cloud parsing
+  // Deterministic commands never depend on cloud parsing: archive memory,
+  // plus the config-class actions the cloud parser's vocabulary does not
+  // know yet (it used to file "set safety stock" as a memo and register an
+  // employee as a dealer). Local-first for exactly these actions.
   let intent=localParse(text);
-  if(!['remember','forget','query_memory','briefing','reminder_pref'].includes(intent.action)){
-    try{ const c=await cloudParse(text); if(c&&c.action&&c.action!=='unknown') intent=c; }catch(e){}
+  // 多行订单/带仓落位的说法本地已解析完整，云端词表只认单行，交给云端会丢行丢仓，
+  // 这类一律本地优先（与 create_purchase 同理）。
+  const localSticky=(intent.lines&&intent.lines.length)||(intent.unparsed&&intent.unparsed.length)||intent.warehouse;
+  if(!localSticky&&!['remember','forget','query_memory','briefing','reminder_pref','query_alerts',
+       'set_reorder','adjust_stock','create_purchase','create_user',
+       'update_profile','rename_warehouse','setup_integration','setup_books','daily_close_build',
+       'daily_close_send','confirm_order','receive_order','ship_order',
+       'set_bom','create_work_order','issue_work_order','complete_work_order',
+       'set_work_order_costs','record_scrap','query_wip'].includes(intent.action)){
+    try{ const c=await cloudParse(text);
+      if(c&&c.action&&c.action!=='unknown'){
+        // Same action from both parsers: merge, cloud wins where it has a
+        // value, local fills fields the cloud vocabulary lacks (category,
+        // reorder point, unit were silently dropped before this merge).
+        if(c.action===intent.action)
+          for(const k of Object.keys(intent))
+            if(intent[k]!=null&&c[k]==null) c[k]=intent[k];
+        intent=c;
+      } }catch(e){}
   }
   const stopped=_aiCtl&&_aiCtl.signal.aborted; _aiCtl=null;
   wait.remove();
@@ -1291,8 +1317,35 @@ function findSku(ref){
     ||DATA.skus.find(s=>String(s.product_name||'').toLowerCase().includes(r)||r.includes(String(s.product_name||'').toLowerCase()))
     ||DATA.skus.find(s=>s.code.toLowerCase().includes(r))||null;
 }
+// 一句话多行订单：把「数量 单位 品名」按 和/、/，/； 切成多行。
+// 切得出但读不懂的段落进 unparsed，调用方必须整单拒绝并明说，绝不静默丢行。
+function parseOrderLines(rest){
+  const segs=String(rest||'').split(/和|、|，|,|；|;/).map(s=>s.trim()).filter(Boolean);
+  const lines=[],unparsed=[];
+  for(const s of segs){
+    let m=s.match(/^(\d+(?:\.\d+)?)\s*(?:件|张|个|套|米|条|桶|箱|袋|瓶|包|盒|片|只|双|卷|台)?\s*(.+)$/);
+    if(m&&m[2].trim()){ lines.push({qty:Number(m[1]),item:m[2].trim()}); continue; }
+    m=s.match(/^(\d+(?:\.\d+)?)\s*(?:件|张|个|套|米|条|桶|箱|袋|瓶|包|盒|片|只|双|卷|台)?$/);
+    if(m){ lines.push({qty:Number(m[1]),item:''}); continue; }
+    unparsed.push(s);
+  }
+  return {lines,unparsed};
+}
+// 仓库落位话术：「入原料仓」「从成品仓出」「放成品仓」里的仓名（需带方位词，
+// 避免把「五金仓批发」这类供应商名误认成仓库）。
+function warehouseMention(t){
+  let m=String(t).match(/(?:入|进|从|出|放|到)\s*([^\s，,。和]{2,12}仓)/);
+  if(m) return m[1];
+  m=String(t).match(/([^\s，,。和]{2,12}仓)(?:出库|出货)/);
+  return m?m[1]:null;
+}
+function stripWarehousePhrase(s){
+  return String(s).replace(/(?:入|进|从|出|放|到)\s*[^\s，,。和]{2,12}仓(?:出库|出货|出)?/g,'')
+    .replace(/[^\s，,。和]{2,12}仓(?:出库|出货)/g,'').replace(/，\s*$/,'').trim();
+}
 function localParse(t){
   const num=(t.match(/(\d+(?:\.\d+)?)/)||[])[1];
+  const woref=(t.match(/WO-\d{8}-\d+/)||[])[0]||'';
   if(/记住了什么|档案记忆/.test(t)) return {action:'query_memory'};
   if(/今日汇报|今天.*情况|汇报/.test(t)) return {action:'briefing'};
   let mm=t.match(/(?:记住|记下)[:：]?\s*(.+)/);
@@ -1301,28 +1354,157 @@ function localParse(t){
   if(mm) return {action:'forget',content:mm[1].trim()};
   if(/提前提醒|每日汇总|提醒偏好/.test(t)) return {action:'remember',kind:'reminder_pref',subject:'提醒方式',content:t};
   if(/欠|应收/.test(t)&&!/收.*元|收款/.test(t)) return {action:'query_due'};
-  if(/断货|低库存|补货|提醒/.test(t)) return {action:'query_alerts'};
-  if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
+  // ---- 配置类指令（确定性解析优先，理由见 handleAI 注释）----
+  // 日结单：生成（直接办理并回读）/ 送去记账（提案确认后才真推送）
+  if(/日结/.test(t)){
+    const day=/昨天|昨日/.test(t)?'yesterday':'today';
+    if(/送|寄|推|记账/.test(t)) return {action:'daily_close_send',day};
+    return {action:'daily_close_build',day};
+  }
+  // 对接 OpenBizBooks 账本：给出配置指引/状态（密钥只写不回读，不进对话）
+  if(/(对接|接通|连上|连接).*(books|账本|记账)|books.*(对接|接通|连接)/i.test(t))
+    return {action:'setup_books'};
+  // 对接外部系统（OpenBizMart 等网上超市）：开通对接密钥
+  if(/(对接|接通|连上|连接).*(mart|网上超市|网店|线上超市|网超)|mart.*(对接|接通)/i.test(t))
+    return {action:'setup_integration'};
+  // 员工：加人是建用户，不是建客户/供应商/经销商
+  if(/员工/.test(t)){
+    const mu=t.match(/员工\s*([^\s，,。]+)/);
+    const role=/收货|仓库|仓管/.test(t)?'仓库收货':/财务|会计/.test(t)?'财务':/经理/.test(t)?'经理':'店员';
+    if(mu) return {action:'create_user',name:mu[1],role,roleLabel:role};
+  }
+  // 企业档案：店名/英文名/地址/电话/营业时间/税率，一句话可带多项
+  if(/仓库/.test(t)&&/改名|改成|改叫|命名/.test(t)){
+    const nm=t.match(/(?:改名(?:叫|为)?|改成|改叫|命名为)\s*([^\s，,。]+)/);
+    const rf=t.split(/改名|改成|改叫|命名/)[0].replace(/^(把|将)/,'').trim();
+    if(nm) return {action:'rename_warehouse',ref:rf,name:nm[1]};
+  }
+  // 经营类型：经销型（默认）/ 生产型 / 混合型，决定生产模块是否开通
+  if(/经营类型|业务类型|生产型|经销型|混合型|自己生产|生产.*经销|经销.*生产/.test(t)){
+    let bt=null;
+    if(/混合型/.test(t)||(/生产/.test(t)&&/经销/.test(t))) bt='mixed';
+    else if(/生产型|自己生产|生产企业|有生产/.test(t)) bt='production';
+    else if(/经销型|纯经销|只做经销/.test(t)) bt='distribution';
+    if(bt) return {action:'update_profile',patch:{business_type:bt}};
+  }
+  if(/店叫|店名|厂叫|厂名|公司名|公司叫|英文名|地址|电话|营业时间|税率|税是|税为/.test(t)){
+    const patch={};
+    let mp=t.match(/(?:店|厂|公司)(?:名)?(?:叫|是)\s*([^\s，,。]+)/); if(mp) patch.storeName=mp[1];
+    mp=t.match(/英文名\s*([A-Za-z][A-Za-z0-9 &.'-]*[A-Za-z0-9])/); if(mp) patch.storeNameEn=mp[1].trim();
+    mp=t.match(/地址(?:是|在)?\s*(\d+[\s\S]*?)(?=，(?:电话|早上|营业|每天)|。|$)/); if(mp) patch.address=mp[1].trim();
+    mp=t.match(/电话\s*([0-9][0-9\- ]{6,}[0-9])/); if(mp) patch.phone=mp[1].trim();
+    mp=t.match(/(\d{1,2})\s*点[^。]*?(?:开到|到|至|-|—)\s*(?:晚上|下午)?\s*(\d{1,2})\s*点/);
+    if(mp){ const h1=Number(mp[1]); let h2=Number(mp[2]); if(/(晚上|下午)/.test(t)&&h2<=12) h2+=12;
+      patch.hours=h1+':00-'+h2+':00'; }
+    mp=t.match(/(HST|GST|PST|增值税|销售税|营业税|消费税)?\s*(\d+(?:\.\d+)?)\s*%/);
+    if(mp&&/税/.test(t)){ patch.taxRate=Number(mp[2]); if(mp[1]) patch.taxName=mp[1]; }
+    if(Object.keys(patch).length) return {action:'update_profile',patch};
+  }
+  // 安全库存/补货点：落到货品设置上，不是记进备忘。
+  // 「新建货品…，安全库存 20」是建品时顺带设定，不走这里（建品分支处理）。
+  if(/安全库存|补货点|最低库存/.test(t)&&!/新建货品|新建商品/.test(t)){
+    const n=(t.match(/(?:设成|设为|定为|是|成)\s*(\d+(?:\.\d+)?)/)||[])[1];
+    const item=t.split(/安全库存|补货点|最低库存/)[0].replace(/^(把|给)/,'').replace(/的$/,'').trim();
+    return {action:'set_reorder',item,reorderPoint:n?Number(n):null};
+  }
+  // 订单推进：确认订单 / 确认收货（核心有 confirm_order/receive_order 提议，
+  // 原先聊天没有入口，老板建完进货单只能去订单页点）
+  if(/确认收货|货到了|收货入库|到货了/.test(t)) return {action:'receive_order'};
+  if(/确认订单|确认下单|确认这张单/.test(t)) return {action:'confirm_order'};
+  // 发货出库：核心有 ship_order 提议，原先聊天没有入口，销售单确认后只能去订单页点
+  if(/发货|出货/.test(t)){ const pm=t.match(/(?:给|向)\s*([^\s，,。]+?)\s*(?:发货|出货)/);
+    return {action:'ship_order',partner:pm?pm[1]:''}; }
+  // ---- 生产模块（配方/工单/领料/完工/费用/损耗/在制品）----
+  // 只对生产型/混合型档案生效；经销型由核心在提议时明确回绝，不会静默失败。
+  if(/在制品/.test(t)) return {action:'query_wip'};
+  if(/配方/.test(t)&&/建|设|定/.test(t)){
+    const fm=t.match(/给\s*(.+?)\s*建/);
+    let body=t.replace(/给\s*.+?\s*建(?:个|一个)?配方[:：]?/,'');
+    body=body.replace(/^.*?(?:用|需要)\s*/,'');
+    const lines=[],un=[];
+    body.split(/、|，|,|；|;/).forEach(seg=>{ seg=seg.trim(); if(!seg) return;
+      const sm=seg.match(/^(.+?)\s*(\d+(?:\.\d+)?)\s*(?:张|米|个|件|条|套|片|块|桶|箱|袋|瓶|包|盒|只|双|卷|台|克|千克|升)?$/);
+      if(sm) lines.push({item:sm[1].trim(),qty:Number(sm[2])});
+      else if(!/配方/.test(seg)) un.push(seg); });
+    return {action:'set_bom',finished:fm?fm[1].trim():'',lines,unparsed:un};
+  }
+  if(/开工单/.test(t)||(/工单/.test(t)&&/生产/.test(t))){
+    const qm=t.match(/(.+?)\s*(\d+(?:\.\d+)?)\s*(?:个|件|套|只|台|张)?\s*。?\s*$/);
+    let item=qm?qm[1]:'';
+    item=item.replace(/^.*?开工单[，,：:]?\s*/,'').replace(/^(?:生产|做)\s*/,'').trim();
+    return {action:'create_work_order',item,qty:qm?Number(qm[2]):null,workOrderNo:woref};
+  }
+  if(/领料|料领了/.test(t)){
+    const lines=[]; const re=/([^\s，,、；;]+?)(?:实领|领了|领)\s*(\d+(?:\.\d+)?)/g; let am;
+    while((am=re.exec(t))){ if(!/工单/.test(am[1])) lines.push({item:am[1],qty:Number(am[2])}); }
+    return {action:'issue_work_order',workOrderNo:woref,lines};
+  }
+  if(/完工/.test(t)){
+    const qm=t.match(/完工\s*(?:了)?\s*(\d+(?:\.\d+)?)/);
+    return {action:'complete_work_order',workOrderNo:woref,qty:qm?Number(qm[1]):null};
+  }
+  if(/人工|电费|杂费|制造费用/.test(t)&&/记|费/.test(t)){
+    const lm=t.match(/人工(?:费)?\s*(?:记|是|：|:)?\s*(\d+(?:\.\d+)?)/);
+    const om=t.match(/(?:电费|杂费|制造费用|费用)\s*(?:记|是|：|:)?\s*(\d+(?:\.\d+)?)/);
+    if(lm||om) return {action:'set_work_order_costs',workOrderNo:woref,
+      labor:lm?Number(lm[1]):null,overhead:om?Number(om[1]):null};
+  }
+  if(/废了|报废|损耗|报损/.test(t)){
+    const cn={'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+    const sm=t.match(/(?:废了|报废了?|损耗了?|报损)\s*([0-9]+(?:\.\d+)?|[一二两三四五六七八九十])\s*(?:张|个|件|米|条|片|块|套|只)?\s*([^\s，,。]*)/);
+    if(sm) return {action:'record_scrap',item:sm[2]||'',
+      qty:Number(sm[1])||cn[sm[1]]||null,reason:'生产损耗',workOrderNo:woref};
+    return {action:'record_scrap',item:'',qty:null,reason:'生产损耗',workOrderNo:woref};
+  }
+  // 进货：向供应商订货是进货单，不是卖货订单。一句话可带多行与入仓话术。
+  let mp2=t.match(/(?:向|跟|从)\s*([^\s，,。]+?)\s*(?:订购|订|进货|采购|进)\s*(.+)/);
+  if(mp2){ const wh=warehouseMention(mp2[2]); const pl=parseOrderLines(wh?stripWarehousePhrase(mp2[2]):mp2[2]);
+    if(pl.lines.length) return {action:'create_purchase',partner:mp2[1],qty:pl.lines[0].qty,item:pl.lines[0].item,
+      lines:pl.lines,unparsed:pl.unparsed,warehouse:wh||undefined};
+    return {action:'create_purchase',partner:mp2[1],qty:null,item:'',lines:[],unparsed:pl.unparsed,warehouse:wh||undefined}; }
+  if(/进货单|采购单/.test(t)) return {action:'create_purchase',partner:'',qty:num?Number(num):null,item:t};
+  // 调库存：入库/出库/库存改成（盘点修正）
+  if(/入库|出库|库存改成|盘点/.test(t)){
+    const tgt=(t.match(/(?:改成|盘点成|调成)\s*(\d+(?:\.\d+)?)/)||[])[1];
+    const dlt=(t.match(/(?:入库|出库|增加|减少|补)\s*(\d+(?:\.\d+)?)/)||[])[1];
+    const item=t.split(/入库|出库|库存改成|盘点|改成|调成/)[0].replace(/^(把|给)/,'').trim();
+    if(tgt) return {action:'adjust_stock',item,targetQty:Number(tgt),reason:'对话盘点修正'};
+    if(dlt) return {action:'adjust_stock',item,delta:/出库|减少/.test(t)?-Number(dlt):Number(dlt),reason:/入库/.test(t)?'对话入库':'对话调库存'};
+  }
+  // ---- 办理类：新建/下单/收款排在查询类之前（原顺序里「新建货品…库存 800」
+  //      会被「库存」关键词误判成查库存）----
   let m=t.match(/新建(客户|供应商|经销商)\s*([^\s，,。]+)?/);
   if(m) return {action:'create_partner',role:m[1]==='供应商'?'supplier':m[1]==='经销商'?'dealer':'customer',name:m[2]||''};
-  m=t.match(/新建货品\s*([^\s，,。]+)?/);
+  m=t.match(/新建货品\s*([^，,。]+)/);
   if(m){ const price=(t.match(/售价\s*(\d+(?:\.\d+)?)/)||[])[1];
     const open=(t.match(/库存\s*(\d+(?:\.\d+)?)/)||[])[1];
-    return {action:'create_item',name:m[1]||'',price:price?Number(price):null,openingQty:open?Number(open):null}; }
+    const code=(t.match(/(?:编码|货号|SKU)\s*[:：]?\s*([A-Za-z0-9\-]+)/i)||[])[1];
+    const cat=(t.match(/(?:分类|类别)\s*[:：]?\s*([^\s，,。]+)/)||[])[1];
+    const rop=(t.match(/(?:安全库存|补货点|最低库存)\s*(?:设成|设为|是)?\s*(\d+(?:\.\d+)?)/)||[])[1];
+    const unit=(t.match(/单位\s*[:：]?\s*([^\s，,。]+)/)||[])[1];
+    return {action:'create_item',name:m[1].trim(),code:code||null,category:cat||null,
+      reorderPoint:rop?Number(rop):null,unit:unit||null,warehouse:warehouseMention(t)||undefined,
+      price:price?Number(price):null,openingQty:open?Number(open):null}; }
   m=t.match(/收\s*([^\s，,。\d]+)?\s*(\d+(?:\.\d+)?)\s*元/);
   if(m||/登记收款|收款/.test(t)) return {action:'record_payment',partner:m?m[1]:'',amount:m?Number(m[2]):(num?Number(num):null)};
-  m=t.match(/给\s*([^\s，,。]+?)\s*下单\s*(\d+(?:\.\d+)?)\s*件?\s*([^\s，,。]+)?/);
-  if(m) return {action:'create_order',partner:m[1],qty:Number(m[2]),item:m[3]||''};
+  m=t.match(/给\s*([^\s，,。]+?)\s*下单\s*(.+)/);
+  if(m){ const wh=warehouseMention(m[2]); const pl=parseOrderLines(wh?stripWarehousePhrase(m[2]):m[2]);
+    if(pl.lines.length) return {action:'create_order',partner:m[1],qty:pl.lines[0].qty,item:pl.lines[0].item,
+      lines:pl.lines,unparsed:pl.unparsed,warehouse:wh||undefined};
+    return {action:'create_order',partner:m[1],qty:null,item:'',lines:[],unparsed:pl.unparsed,warehouse:wh||undefined}; }
   if(/下单|建单|订单/.test(t)) return {action:'create_order',partner:'',qty:num?Number(num):null,item:t};
+  if(/断货|低库存|补货|提醒|快没了|快用完|不够用了|哪些.*缺|哪个.*缺/.test(t)) return {action:'query_alerts'};
+  if(/库存|还能卖|有多少/.test(t)) return {action:'query_stock',item:t};
   return {action:'unknown'};
 }
-async function proposeAndConfirm(type,payload,summary){
+async function proposeAndConfirm(type,payload,summary,afterApprove){
   try{
     const p=await api('/api/proposals','POST',{type,payload});
     aiSay('我起草好了，请确认：\n'+summary,[
       ['确认执行',async ev=>{ ev.target.disabled=true;
-        try{ await api('/api/proposals/'+p.id+'/approve','POST');
-          aiSay('已生效。');
+        try{ const res=await api('/api/proposals/'+p.id+'/approve','POST');
+          if(afterApprove){ await afterApprove(res); }
+          else aiSay('已生效。');
           // 常用客户/货品沉淀到客户档案
           if(type==='create_partner'&&payload.name)
             saveMemory('frequent_partner',payload.name,'常用'+({customer:'客户',supplier:'供应商',dealer:'经销商'}[payload.roles&&payload.roles[0]]||'客户'),'ai').catch(()=>{});
@@ -1341,6 +1523,28 @@ function sessionContextTexts(){
   }catch(e){ return []; }
 }
 function sessCtx(){ const c=curChat(); if(!c) return {}; if(!c.ctx) c.ctx={}; return c.ctx; }
+function dcDate(day){ const d=new Date(); if(day==='yesterday') d.setDate(d.getDate()-1);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// 分仓落位（提议层选仓，不动核心库存模型）：商品分类 → 原料/成品两类仓。
+function whClassOf(sku){
+  const c=(sku&&sku.product_category)||'';
+  if(!c) return null;
+  if(/成品|门板|见光板|台面|线条|柜体|家具/.test(c)) return 'finished';
+  return 'raw';
+}
+function whForClass(ws,cls){
+  if(cls==='raw') return ws.find(w=>/原料|材料|raw/i.test(w.name))||null;
+  if(cls==='finished') return ws.find(w=>/成品|发货|finished/i.test(w.name))||null;
+  return null;
+}
+// 生产工单定位：老板点名（编号）> 本会话最近一张 > 最新一张未完工的。
+async function pickWorkOrder(ref){
+  let ws=[]; try{ ws=await api('/api/work-orders'); }catch(e){ return null; }
+  if(ref){ const w=ws.find(x=>x.workOrderNo===ref||x.id===ref); if(w) return w; }
+  const no=sessCtx().workOrderNo;
+  if(no){ const w=ws.find(x=>x.workOrderNo===no); if(w) return w; }
+  return ws.find(x=>x.status!=='completed'&&x.status!=='cancelled')||null;
+}
 async function runIntent(it,text){
   if(!it) it={action:'unknown'};
   // 对话要点沉淀到客户档案，重启后 AI 仍记得上次事项
@@ -1376,11 +1580,19 @@ async function runIntent(it,text){
       aiSay(DATA.reminders.length?'今天要办：\n'+DATA.reminders.slice(0,5).map(r=>'· '+r.title).join('\n')
         :'今天没有待发货、待收款和断货提醒。'); break; }
     case 'query_stock': {
-      let sku=findSku(it.item||text);
+      // Cloud sometimes returns item as {code,name} object; normalize to a
+      // string ref before matching (an object used to fall through to the
+      // overview and never answer the actual question).
+      const itemRef=(it.item&&typeof it.item==='object')?(it.item.code||it.item.name||''):it.item;
+      let sku=findSku(itemRef||text);
       if(!sku&&/(它|这个|那款|刚才)/.test(text)&&sessCtx().sku) sku=findSku(sessCtx().sku);
-      if(sku){ sessCtx().sku=sku.code; const r=DATA.stock.find(x=>x.sku_id===sku.id);
-        aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+(r?r.on_hand:0)+
-          '，已被订单预留 '+(r?r.reserved:0)+'，可承诺 '+(r?r.committable:0)+'。'); }
+      if(sku){ sessCtx().sku=sku.code;
+        // 一个货品在多个仓都有库存行：必须跨仓汇总，只取第一行会把
+        // 放在其它仓的库存报成 0（双仓工厂实测：成品在成品仓、首行是原料仓）。
+        const rows=DATA.stock.filter(x=>x.sku_id===sku.id);
+        const sum=k=>rows.reduce((a,x)=>a+Number(x[k]||0),0);
+        aiSay((sku.product_name||sku.code)+'（'+sku.code+'）：在库 '+sum('on_hand')+
+          '，已被订单预留 '+sum('reserved')+'，可承诺 '+sum('committable')+'。'); }
       else aiSay('库存总览：共 '+DATA.stock.length+' 种货，可承诺 '+
         DATA.stock.reduce((a,r)=>a+Number(r.committable||0),0)+' 件。说货品名或编码可查单品。');
       break; }
@@ -1392,29 +1604,183 @@ async function runIntent(it,text){
         '新建'+roleName+'「'+it.name+'」'); break; }
     case 'create_item': {
       if(!it.name){ aiSay('请告诉我货品名称，例如：新建货品铰链，售价 4.5，库存 800。'); break; }
+      let whId=undefined,whNote='';
+      if(it.warehouse&&it.openingQty){
+        try{ const ws=await api('/api/warehouses');
+          const w=ws.find(x=>x.name===it.warehouse)||ws.find(x=>x.name.includes(it.warehouse)||it.warehouse.includes(x.name));
+          if(w){ whId=w.id; whNote='，期初库存入「'+w.name+'」'; } }catch(e){} }
       await proposeAndConfirm('create_item',{name:it.name,code:it.code||undefined,
+        category:it.category||undefined,reorderPoint:it.reorderPoint||undefined,
+        unit:it.unit||undefined,warehouseId:whId,
         price:it.price||undefined,openingQty:it.openingQty||undefined},
         '新建货品「'+it.name+'」'+(it.price?'，售价 '+money(it.price):'')+
-        (it.openingQty?'，期初库存 '+it.openingQty+' 件':'')); break; }
-    case 'create_order': {
+        (it.openingQty?'，期初库存 '+it.openingQty+' 件':'')+whNote); break; }
+    case 'create_order': case 'create_purchase': {
+      const isPurchase=it.action==='create_purchase';
       let partner=findPartner(it.partner);
-      let sku=findSku(it.item);
       const ctx=sessCtx();
       // 会话内指代：本条没点名时沿用本会话最近提到的客户/货品，并明示
       let ctxNote='';
       if(!partner&&ctx.partner){ const p=findPartner(ctx.partner);
         if(p){ partner=p; ctxNote='（按本会话上文的客户「'+p.name+'」）'; } }
-      if(!sku&&ctx.sku){ const k=findSku(ctx.sku); if(k){ sku=k; } }
       if(partner) ctx.partner=partner.name;
-      if(sku) ctx.sku=sku.code;
-      if(!sku){ aiSay('没对上货品。请说清货品名或编码，或先新建货品。'); break; }
-      if(!it.qty){ aiSay('请告诉我数量，例如：给老王下单 4 件 '+sku.code+'。'); break; }
-      await proposeAndConfirm('create_order',{type:'sales',
+      // 行明细：一句话多行逐行成行；有段落没听清就整单拒绝并明说，绝不静默丢行
+      const specs=(it.lines&&it.lines.length)?it.lines
+        :((it.qty||it.item)?[{qty:it.qty,item:it.item}]:[]);
+      if(it.unparsed&&it.unparsed.length){
+        aiSay('这句我只听清了'+(specs.length?specs.map(s=>s.qty+' 件「'+(s.item||'上文提到的货品')+'」').join('、'):'前面的部分')+
+          '，后面的「'+it.unparsed.join('、')+'」没听清，我没有下单。请把没听清的部分按「数量 单位 品名」再说一遍，或分开一句一句说。');
+        break; }
+      if(!specs.length){ aiSay('请告诉我数量和货品，例如：给老王下单 4 件 CAB-B30。'); break; }
+      const lines=[]; let badLine='';
+      for(let i=0;i<specs.length;i++){ const sp=specs[i];
+        let sku=findSku(sp.item);
+        if(!sku&&!sp.item&&ctx.sku) sku=findSku(ctx.sku);
+        if(!sku){ badLine='第 '+(i+1)+' 行「'+(sp.item||'')+'」没对上货品'; break; }
+        if(!sp.qty){ badLine='第 '+(i+1)+' 行「'+(sku.product_name||sku.code)+'」没听清数量'; break; }
+        lines.push({sku,qty:sp.qty}); }
+      if(badLine){ aiSay(badLine+'，整张单没有下。请说清货品名或编码，或先新建货品。'); break; }
+      ctx.sku=lines[lines.length-1].sku.code;
+      // 选仓：老板明说（入原料仓/从成品仓出）> 按分类落位（销售还须该仓存量够整单）
+      //      > 选能整单覆盖的仓（仅销售）> 第一个仓。选了哪个仓在确认卡上明示。
+      let ws=[]; try{ ws=await api('/api/warehouses'); }catch(e){}
+      if(!ws.length){ const seen={}; DATA.stock.forEach(r=>{ if(r.warehouse_id&&!seen[r.warehouse_id]){ seen[r.warehouse_id]=1; ws.push({id:r.warehouse_id,name:r.warehouse_name||''}); } }); }
+      const covers=(w)=>lines.every(l=>DATA.stock.filter(r=>r.sku_id===l.sku.id&&r.warehouse_id===w.id)
+        .reduce((a,r)=>a+Number(r.committable||0),0)>=l.qty);
+      let wh=null,whNote='';
+      if(it.warehouse){ const w=ws.find(x=>x.name===it.warehouse)||ws.find(x=>x.name.includes(it.warehouse)||it.warehouse.includes(x.name));
+        if(w){ wh=w; whNote='（'+(isPurchase?'入':'从')+'「'+w.name+'」'+(isPurchase?'':'出')+'）'; } }
+      if(!wh){ const classes=lines.map(l=>whClassOf(l.sku));
+        const cls=(classes[0]&&classes.every(c=>c===classes[0]))?classes[0]:null;
+        const cw=cls?whForClass(ws,cls):null;
+        if(cw&&(isPurchase||covers(cw))){ wh=cw;
+          whNote='（按分类'+(isPurchase?'入':'从')+'「'+cw.name+'」'+(isPurchase?'':'出')+'）'; } }
+      if(!wh&&!isPurchase){ const w=ws.find(covers);
+        if(w){ wh=w; whNote='（货在「'+w.name+'」，从该仓出）'; } }
+      if(!wh) wh=ws[0]||null;
+      await proposeAndConfirm('create_order',{type:isPurchase?'purchase':'sales',
         partnerId:partner?partner.id:undefined,
-        warehouseId:DATA.stock[0]&&DATA.stock[0].warehouse_id,
-        lines:[{skuId:sku.id,qty:it.qty,unitPrice:it.price||undefined}]},
-        '新建订单：'+(partner?partner.name+'，':'')+(sku.product_name||sku.code)+' × '+it.qty+
-        '（草稿，确认订单后留住库存）'+ctxNote); break; }
+        warehouseId:wh?wh.id:(DATA.stock[0]&&DATA.stock[0].warehouse_id),
+        lines:lines.map(l=>({skuId:l.sku.id,qty:l.qty,unitPrice:it.price||undefined}))},
+        (isPurchase?'新建进货单：':'新建订单：')+(partner?partner.name+'，':'')+
+        lines.map(l=>(l.sku.product_name||l.sku.code)+' × '+l.qty).join('；')+
+        '（共 '+lines.length+' 行，草稿，确认订单后留住库存）'+whNote+ctxNote); break; }
+    case 'confirm_order': case 'receive_order': {
+      const wantDraft=it.action==='confirm_order';
+      const cand=DATA.orders.filter(o=>wantDraft?o.status==='draft':(o.status==='confirmed'||(o.status==='shipped'&&o.type!=='purchase')));
+      if(!cand.length){ aiSay(wantDraft?'没有待确认的订单草稿。':'没有已确认待收货的订单。'); break; }
+      // 推进的是最近的一张：列表最新在前，原先取末位会误确认最旧的遗留草稿
+      const o=cand.slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
+      await proposeAndConfirm(it.action,{orderId:o.id},
+        (wantDraft?'确认订单：':'确认收货入库：')+(o.partner_name||'订单')+' '+(o.id||'').slice(0,8)+
+        '，共 '+(o.lines?o.lines.length:0)+' 行，应付/应收 '+money(o.total||0)); break; }
+    case 'ship_order': {
+      let cand=DATA.orders.filter(o=>o.status==='confirmed'&&o.type!=='purchase');
+      if(it.partner){ const p=findPartner(it.partner); if(p) cand=cand.filter(o=>o.partner_id===p.id); }
+      if(!cand.length){ aiSay('没有已确认待发货的销售订单。'); break; }
+      const o=cand.slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
+      await proposeAndConfirm('ship_order',{orderId:o.id},
+        '发货出库：'+(o.partner_name||'订单')+' '+(o.id||'').slice(0,8)+'，应收 '+money(o.total||0)); break; }
+    case 'set_reorder': {
+      const sku=findSku(it.item||text);
+      if(!sku){ aiSay('没对上货品。请说清货品名或编码。'); break; }
+      if(it.reorderPoint==null){ aiSay('请告诉我安全库存数量，例如：把叉烧肉的安全库存设成 20。'); break; }
+      sessCtx().sku=sku.code;
+      await proposeAndConfirm('update_sku',{skuId:sku.id,reorderPoint:it.reorderPoint,maxLevel:it.maxLevel},
+        '设置「'+(sku.product_name||sku.code)+'」安全库存为 '+it.reorderPoint+'，低于这个数就提醒补货'); break; }
+    case 'adjust_stock': {
+      const sku=findSku(it.item||text);
+      if(!sku){ aiSay('没对上货品。请说清货品名或编码。'); break; }
+      const row=DATA.stock.find(x=>x.sku_id===sku.id);
+      const wh=row?row.warehouse_id:(DATA.stock[0]&&DATA.stock[0].warehouse_id);
+      if(!wh){ aiSay('还没有仓库，无法调库存。'); break; }
+      let delta=it.delta;
+      if(it.targetQty!=null) delta=Number(it.targetQty)-Number(row?row.on_hand:0);
+      if(delta==null||delta===0){ aiSay('数量没有变化，或我没听清要调多少。'); break; }
+      sessCtx().sku=sku.code;
+      await proposeAndConfirm('adjust_stock',{skuId:sku.id,warehouseId:wh,delta,reason:it.reason||'对话调库存'},
+        '调整库存：「'+(sku.product_name||sku.code)+'」'+(delta>0?'增加 ':'减少 ')+Math.abs(delta)+
+        '（现在在库 '+(row?row.on_hand:0)+'，调整后 '+(Number(row?row.on_hand:0)+delta)+'）'); break; }
+    case 'rename_warehouse': {
+      try{
+        const ws=await api('/api/warehouses');
+        const cn={'一':1,'二':2,'两':2,'三':3,'四':4,'五':5};
+        let w=ws.find(x=>x.name===it.ref)||ws.find(x=>it.ref&&x.name.includes(it.ref));
+        if(!w){ const m=String(it.ref||'').match(/(\d+)/)||String(it.ref||'').match(/([一二两三四五])/);
+          const idx=m?(Number(m[1])||cn[m[1]]):null; if(idx) w=ws[idx-1]; }
+        if(!w){ aiSay('没对上仓库。现在的仓库有：'+ws.map(x=>x.name).join('、')+'。请说清要改哪个。'); break; }
+        await proposeAndConfirm('update_warehouse',{warehouseId:w.id,name:it.name},
+          '把仓库「'+w.name+'」改名为「'+it.name+'」');
+      }catch(e){ aiSay('改仓库名没成功：'+e.message); }
+      break; }
+    case 'update_profile': {
+      try{
+        await api('/api/config-profile','POST',it.patch||{});
+        const names={storeName:'店名',storeNameEn:'英文店名',address:'地址',phone:'电话',hours:'营业时间',taxName:'税种',taxRate:'税率',business_type:'经营类型'};
+        const btNames={production:'生产型',distribution:'经销型',mixed:'混合型（生产加经销）'};
+        aiSay('已更新企业档案：'+Object.keys(it.patch||{}).map(k=>names[k]+' = '+(k==='business_type'?(btNames[it.patch[k]]||it.patch[k]):it.patch[k])).join('；')+'。');
+        refresh();
+      }catch(e){ aiSay('更新档案没成功：'+e.message); }
+      break; }
+    case 'create_user': {
+      if(!it.name){ aiSay('请告诉我员工姓名，例如：加个员工小李，负责收货。'); break; }
+      try{
+        await api('/api/users','POST',{name:it.name,role:it.role||'member',email:it.email||undefined});
+        aiSay('已添加员工「'+it.name+'」（岗位：'+(it.roleLabel||it.role||'店员')+'）。可在「更多 · 员工与权限」里查看。');
+        refresh();
+      }catch(e){ aiSay('添加员工没成功：'+e.message); }
+      break; }
+    case 'setup_books': {
+      try{
+        const c=await api('/api/integrations/books');
+        if(c.endpoint&&c.apiKeyConfigured){
+          aiSay('OpenBizBooks 已经对接好了：\n· 账本地址：'+c.endpoint+'\n· 对接密钥：已保存（只写不回读，不会显示在对话里）\n日结单会推送到这个地址记账。如需更换地址或密钥，请在对接设置里重新提交。');
+        }else{
+          aiSay('还没有对接 OpenBizBooks。请把账本的服务地址和对接密钥提交到对接设置（POST /api/integrations/books）：\n· 地址填 OpenBizBooks 的服务地址\n· 密钥只保存、不回读，也不会出现在对话和日结单里\n对接好以后，说「生成今天的日结单」可以汇总，说「把今天的日结送去记账」我会先请您确认再推送。');
+        }
+      }catch(e){ aiSay('查询对接状态没成功：'+e.message); }
+      break; }
+    case 'daily_close_build': case 'daily_close_send': {
+      const date=dcDate(it.day);
+      let close;
+      try{ close=await api('/api/daily-closes','POST',{date}); }
+      catch(e){ aiSay('生成日结单没成功：'+e.message); break; }
+      const p=close.payload||{}, a=p.amounts||{};
+      const summary='日结单 '+p.close_no+'（'+(p.period&&p.period.date)+'）：\n'+
+        '· 商品 '+money((a.goods_subtotal_cents||0)/100)+'，配送费 '+money((a.delivery_fee_cents||0)/100)+
+        '，税额 '+money((a.tax_cents||0)/100)+'，合计 '+money((a.total_cents||0)/100)+'\n'+
+        '· 共 '+(p.order_count||0)+' 单（线上 '+(p.mart_order_count||0)+' 单，其它 '+(p.other_order_count||0)+' 单）'+
+        ((p.notes&&p.notes.length)?'\n· '+p.notes.join('\n· '):'');
+      if(it.action==='daily_close_build'){
+        aiSay(summary+(close.status==='sent'?'\n这张日结单已经送达记账，不会重复生成。':'\n确认无误后，说「把'+(it.day==='yesterday'?'昨天':'今天')+'的日结送去记账」即可推送到 OpenBizBooks。'));
+        refresh(); break;
+      }
+      if(close.status==='sent'){
+        aiSay(summary+'\n这张日结单已经送达 OpenBizBooks（回执 '+(close.books_receipt_id||'—')+'），不用重复推送。');
+        refresh(); break;
+      }
+      await proposeAndConfirm('send_daily_close',{closeNo:p.close_no,date:p.period&&p.period.date},
+        '把日结单送去 OpenBizBooks 记账：\n'+summary,
+        async res=>{
+          const push=res&&res.push;
+          if(push&&push.ok){
+            aiSay(push.duplicate
+              ?'OpenBizBooks 已有这张日结单（重复推送被对方按单号拦下），视为送达成功。回执：'+(push.receipt_id||'—')
+              :'已送达 OpenBizBooks 记账。回执：'+(push.receipt_id||'—'));
+          }else{
+            aiSay('推送没有成功：'+((push&&push.error)||'未知原因')+'\n日结单已标记为失败，可稍后说「把'+(it.day==='yesterday'?'昨天':'今天')+'的日结送去记账」重试。');
+          }
+          refresh();
+        });
+      break; }
+    case 'setup_integration': {
+      try{
+        const k=await api('/api/api-keys','POST',{name:'openbizmarts-inbound',scopes:['write']});
+        aiSay('对接已开通。这是给 OpenBizMart 的对接密钥，只显示这一次，请填到 Mart 后台的出单对接设置里，不要发给别人：\n'+k.apiKey+
+          '\n· 接收地址：本系统的 /inbound/orders，Mart 出单后自动推送，订单号防重复\n'+
+          '· 对应关系：Mart 商品的编码必须和这里货品的编码一模一样，单子才能自动对上扣库存。');
+      }catch(e){ aiSay('开通对接没成功：'+e.message); }
+      break; }
     case 'record_payment': {
       const partner=findPartner(it.partner);
       const cand=DATA.orders.filter(o=>o.due>0&&o.status!=='cancelled'&&o.status!=='draft'
@@ -1426,8 +1792,110 @@ async function runIntent(it,text){
       await proposeAndConfirm('record_payment',{orderId:o.id,amount,method:'登记收款'},
         '登记收款 '+money(amount)+'：'+(o.partner_name||'客户')+'，欠款 '+money(o.due)+'，收后欠款 '+money(Math.max(0,o.due-amount)));
       break; }
+    case 'query_wip': {
+      try{ const w=await api('/api/production/wip');
+        if(!w.workOrders||!w.workOrders.length){ aiSay('现在没有未完工的工单，在制品没有占用资金。'); break; }
+        aiSay('在制品共压了 '+money(w.totalWipCents/100)+'：\n'+w.workOrders.map(x=>'· '+x.workOrderNo+
+          '（'+x.finishedSkuCode+'，计划 '+x.plannedQty+'）：已领料 '+money(x.issuedMaterialsCostCents/100)+
+          '，人工 '+money(x.laborCents/100)+'，杂费 '+money(x.overheadCents/100)).join('\n'));
+      }catch(e){ aiSay('查在制品没成功：'+e.message); }
+      break; }
+    case 'set_bom': {
+      const fin=findSku(it.finished||'');
+      if(!fin){ aiSay('没对上成品货品。请说清成品名或编码，例如：给柜体建个配方：一只柜体用夹板 0.8 张、封边条 12 米、铰链 2 个。'); break; }
+      if(it.unparsed&&it.unparsed.length){ aiSay('配方里有几项没听清：「'+it.unparsed.join('、')+'」，我没有建。请按「原料名 数量 单位」再说一遍。'); break; }
+      if(!it.lines||!it.lines.length){ aiSay('请把配方说全，例如：给柜体建个配方：一只柜体用夹板 0.8 张、封边条 12 米、铰链 2 个。'); break; }
+      const lines=[]; let bad='';
+      for(const l of it.lines){ const s=findSku(l.item); if(!s){ bad=l.item; break; } lines.push({sku:s,qty:l.qty}); }
+      if(bad){ aiSay('原料「'+bad+'」没对上货品，我没有建配方。请先新建货品，或说清货品名/编码。'); break; }
+      sessCtx().sku=fin.code;
+      await proposeAndConfirm('set_bom',{finishedSkuId:fin.id,
+        lines:lines.map(l=>({materialSkuId:l.sku.id,qtyPerUnit:l.qty}))},
+        '给「'+(fin.product_name||fin.code)+'」建配方（每做 1 个用）：\n'+
+        lines.map(l=>'· '+(l.sku.product_name||l.sku.code)+' '+l.qty+' '+(l.sku.unit||'')).join('\n'));
+      break; }
+    case 'create_work_order': {
+      const sku=findSku(it.item||'');
+      if(!sku){ aiSay('没对上要生产的货品。请说清货品名或编码。'); break; }
+      if(!it.qty){ aiSay('请告诉我生产数量，例如：开工单，生产柜体 20 个。'); break; }
+      let bomNote='';
+      try{ const bom=await api('/api/boms/'+sku.id);
+        if(bom&&bom.lines&&bom.lines.length) bomNote='\n按配方应领：\n'+bom.lines.map(l=>'· '+
+          l.materialSkuCode+' '+(Math.round(l.qtyPerUnit*it.qty*1000)/1000)+' '+(l.unit||'')).join('\n');
+      }catch(e){ bomNote='\n（这个成品还没有配方，没有配方起草不了工单，请先建配方。）'; }
+      sessCtx().sku=sku.code;
+      await proposeAndConfirm('create_work_order',{finishedSkuId:sku.id,qty:it.qty},
+        '开工单：生产「'+(sku.product_name||sku.code)+'」 '+it.qty+' 个'+bomNote,
+        async res=>{ const r=res&&res.result;
+          if(r&&r.workOrderNo){ sessCtx().workOrderNo=r.workOrderNo;
+            aiSay('工单已开：'+r.workOrderNo+'。领料时说「把这张工单的料领了」即可。'); }
+          refresh(); });
+      break; }
+    case 'issue_work_order': {
+      const wo=await pickWorkOrder(it.workOrderNo);
+      if(!wo){ aiSay('没有找到未完工的工单。请先开工单。'); break; }
+      sessCtx().workOrderNo=wo.workOrderNo;
+      const actual={};
+      (it.lines||[]).forEach(l=>{ const s=findSku(l.item); if(s) actual[s.id]=l.qty; });
+      const payload={workOrderId:wo.id};
+      if(Object.keys(actual).length)
+        payload.lines=Object.keys(actual).map(k=>({materialSkuId:k,qty:actual[k]}));
+      const req=wo.requiredLines||[];
+      const sumLines=req.length?req.map(l=>{ const iss=actual[l.materialSkuId]!=null?actual[l.materialSkuId]:l.requiredQty;
+        const d=Math.round((iss-l.requiredQty)*1000)/1000;
+        return '· '+l.materialSkuCode+' 应领 '+l.requiredQty+'，实领 '+iss+
+          (d!==0?'（'+(d>0?'多领 ':'少领 ')+Math.abs(d)+'）':''); }).join('\n')
+        :'（这张工单没有应领清单）';
+      await proposeAndConfirm('issue_work_order',payload,
+        '工单 '+wo.workOrderNo+' 领料出库：\n'+sumLines,
+        async res=>{ const r=res&&res.result;
+          if(r&&r.hasDifferences)
+            aiSay('已领料。注意：实领与应领有差异 — '+r.differences.map(d=>d.materialSkuCode+
+              ' 应领 '+d.plannedQty+'、实领 '+d.issuedQty).join('；')+'。已按实领数记账。');
+          else aiSay('已按应领清单领料出库。');
+          refresh(); });
+      break; }
+    case 'set_work_order_costs': {
+      const wo=await pickWorkOrder(it.workOrderNo);
+      if(!wo){ aiSay('没有找到未完工的工单。请先开工单。'); break; }
+      if(it.labor==null&&it.overhead==null){ aiSay('请告诉我金额，例如：这单人工记 800 块，电费杂费记 200。'); break; }
+      sessCtx().workOrderNo=wo.workOrderNo;
+      const payload={workOrderId:wo.id};
+      if(it.labor!=null) payload.laborCents=Math.round(it.labor*100);
+      if(it.overhead!=null) payload.overheadCents=Math.round(it.overhead*100);
+      await proposeAndConfirm('set_work_order_costs',payload,
+        '工单 '+wo.workOrderNo+' 记费用：'+(it.labor!=null?'人工 '+money(it.labor):'')+
+        (it.labor!=null&&it.overhead!=null?'，':'')+(it.overhead!=null?'电费杂费 '+money(it.overhead):''));
+      break; }
+    case 'complete_work_order': {
+      const wo=await pickWorkOrder(it.workOrderNo);
+      if(!wo){ aiSay('没有找到可完工的工单。'); break; }
+      if(wo.status!=='issued'){ aiSay('工单 '+wo.workOrderNo+' 还没有领料，先领料再完工。'); break; }
+      sessCtx().workOrderNo=wo.workOrderNo;
+      const qty=it.qty||wo.plannedQty;
+      const mat=wo.issuedMaterialsCostCents||0, lab=wo.laborCents||0, ov=wo.overheadCents||0;
+      const tot=mat+lab+ov, unit=qty?Math.round(tot/qty):0;
+      await proposeAndConfirm('complete_work_order',{workOrderId:wo.id,completedQty:qty},
+        '工单 '+wo.workOrderNo+' 完工，成品 '+qty+' 个入成品仓。\n成本构成：料 '+money(mat/100)+
+        ' + 人工 '+money(lab/100)+' + 杂费 '+money(ov/100)+' = '+money(tot/100)+
+        '，单位成本约 '+money(unit/100)+'（完工后写入成品的成本基准）',
+        async res=>{ const r=res&&res.result;
+          if(r) aiSay('已完工入库。工单总成本 '+money((r.totalCostCents||0)/100)+
+            '，单位成本 '+money((r.unitCostCents||0)/100)+'，已写入「'+r.finishedSkuCode+'」的成本基准。');
+          refresh(); });
+      break; }
+    case 'record_scrap': {
+      const sku=findSku(it.item||'');
+      if(!sku){ aiSay('没对上损耗的货品。请说清货品名或编码，例如：这单废了两张夹板。'); break; }
+      if(!it.qty){ aiSay('请告诉我损耗数量，例如：这单废了两张夹板。'); break; }
+      const wo=await pickWorkOrder(it.workOrderNo);
+      await proposeAndConfirm('record_scrap',{skuId:sku.id,qty:it.qty,
+        reason:it.reason||'生产损耗',workOrderId:wo?wo.id:undefined},
+        '记生产损耗：「'+(sku.product_name||sku.code)+'」 '+it.qty+' '+(sku.unit||'')+
+        (wo?'（工单 '+wo.workOrderNo+'）':'')+'，原因：'+(it.reason||'生产损耗'));
+      break; }
     default:
-      aiSay('我还没听懂。可以这样说：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n也可以用各页的表单手动办理。');
+      aiSay('我还没听懂。可以这样说：\n· 新建客户老王\n· 新建货品铰链，售价 4.5，库存 800\n· 给老王下单 4 件 BOX-BASE-30\n· 收老王 500 元\n· 欠款查询\n· 把铰链的安全库存设成 100\n· 向华联批发订 200 件铰链\n· 加个员工小李，负责仓库收货\n· 给柜体建个配方：一只柜体用夹板 0.8 张、封边条 12 米、铰链 2 个\n· 开工单，生产柜体 20 个\n· 在制品压了多少钱\n也可以用各页的表单手动办理。');
   }
 }
 

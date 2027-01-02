@@ -129,6 +129,69 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
   CREATE TABLE IF NOT EXISTS tenant_settings (
     tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT,
     PRIMARY KEY (tenant_id, key));
+  -- Per-order money segments exactly as charged (Mart inbound slips).
+  -- Sales orders without a row here predate amount retention or were
+  -- created offline; daily closes then use line sums and zero segments.
+  CREATE TABLE IF NOT EXISTS order_amounts (
+    order_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+    subtotal_cents INTEGER NOT NULL, discount_cents INTEGER NOT NULL DEFAULT 0,
+    delivery_fee_cents INTEGER NOT NULL DEFAULT 0,
+    tax_cents INTEGER NOT NULL DEFAULT 0, tip_cents INTEGER NOT NULL DEFAULT 0,
+    total_cents INTEGER NOT NULL, currency TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'mart', created_at TEXT NOT NULL);
+  -- Daily close sheets pushed to OpenBizBooks. One close_no per tenant
+  -- is final once sent; later orders for the same date go into revision
+  -- closes (DC-yyyymmdd-R1, -R2, ...) holding only the incremental orders.
+  CREATE TABLE IF NOT EXISTS daily_closes (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, close_no TEXT NOT NULL,
+    date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+    payload TEXT NOT NULL, order_ids TEXT NOT NULL DEFAULT '[]',
+    books_receipt_id TEXT, last_error TEXT, idempotency_key TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, sent_at TEXT,
+    UNIQUE (tenant_id, close_no));
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_closes_idem
+    ON daily_closes(tenant_id, idempotency_key);
+  -- Production module v1 (docs/production-v1-contract.md). Only tenants
+  -- whose config_profile.business_type is production/mixed ever write
+  -- here; distribution tenants keep behaving exactly as before.
+  CREATE TABLE IF NOT EXISTS boms (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, finished_sku_id TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE (tenant_id, finished_sku_id));
+  CREATE TABLE IF NOT EXISTS bom_lines (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, bom_id TEXT NOT NULL,
+    material_sku_id TEXT NOT NULL, qty_per_unit_milli INTEGER NOT NULL,
+    UNIQUE (bom_id, material_sku_id));
+  -- Unit-cost basis per SKU: latest purchase line price wins at read
+  -- time; this table is the fallback (manual via update_sku) and the
+  -- finished-goods basis written by work-order completion.
+  CREATE TABLE IF NOT EXISTS sku_costs (
+    tenant_id TEXT NOT NULL, sku_id TEXT NOT NULL,
+    unit_cost_cents INTEGER NOT NULL, basis TEXT NOT NULL,
+    updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, sku_id));
+  CREATE TABLE IF NOT EXISTS work_orders (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, work_order_no TEXT NOT NULL,
+    finished_sku_id TEXT NOT NULL, planned_milli INTEGER NOT NULL,
+    completed_milli INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+    material_warehouse_id TEXT, finished_warehouse_id TEXT,
+    labor_cents INTEGER NOT NULL DEFAULT 0, overhead_cents INTEGER NOT NULL DEFAULT 0,
+    materials_cost_cents INTEGER, total_cost_cents INTEGER, unit_cost_cents INTEGER,
+    required_lines TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT,
+    UNIQUE (tenant_id, work_order_no));
+  -- One row per material per issue event: planned (BOM) vs actually
+  -- issued, with the unit cost snapshot used for WIP / completion costing.
+  CREATE TABLE IF NOT EXISTS work_order_issues (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, work_order_id TEXT NOT NULL,
+    material_sku_id TEXT NOT NULL, warehouse_id TEXT NOT NULL,
+    planned_milli INTEGER NOT NULL, issued_milli INTEGER NOT NULL,
+    unit_cost_cents INTEGER NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS scrap_records (
+    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, sku_id TEXT NOT NULL,
+    warehouse_id TEXT, work_order_id TEXT, qty_milli INTEGER NOT NULL,
+    cost_cents INTEGER NOT NULL, reason TEXT, created_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS idx_wo_tenant_status ON work_orders(tenant_id, status);
+  CREATE INDEX IF NOT EXISTS idx_woi_wo ON work_order_issues(tenant_id, work_order_id);
 "#,
     )
 }

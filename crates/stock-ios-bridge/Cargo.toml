@@ -1,0 +1,13 @@
+[package]
+name = "stock-ios-bridge"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "OpenBizStock iOS bridge: C ABI over the embedded Rust server, linked as a static library into the Swift shell. iOS forbids child processes, so the server runs in-process on a worker thread (the Android shell runs the same server as a child binary)."
+
+[lib]
+name = "stock_ios_bridge"
+crate-type = ["staticlib"]
+
+[dependencies]
+stock-server = { path = "../stock-server" }

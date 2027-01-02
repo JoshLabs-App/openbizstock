@@ -1,0 +1,817 @@
+{
+ "profile": {
+  "bizType": "工厂",
+  "business_type": "production",
+  "currency": "CAD",
+  "currencyName": "加元",
+  "goal": "备货不积压",
+  "goodsSource": "手动建几个",
+  "industry": "橱柜",
+  "language": "中文",
+  "packSource": "builtin",
+  "pricing": "经销商倍率",
+  "region": "加拿大",
+  "storeName": "华枫橱柜厂",
+  "storeNameEn": "Maple Cabinets Factory",
+  "taxName": "HST",
+  "taxRate": 13,
+  "taxVerified": true,
+  "updatedAt": "2026-12-30T20:08:43Z",
+  "warehouseCount": 2
+ },
+ "skus": [
+  {
+   "attrs": null,
+   "barcode": null,
+   "code": "CAB-01",
+   "created_at": "2026-12-30T20:08:48Z",
+   "id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "kind": "stock",
+   "max_milli": null,
+   "product_category": "成品柜体",
+   "product_id": "5f858171-a18a-4db9-a9bc-a714e4d008e6",
+   "product_name": "货品柜体",
+   "reorder_milli": 0,
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "unit": "个",
+   "variant": null
+  },
+  {
+   "attrs": null,
+   "barcode": null,
+   "code": "EDGE-1",
+   "created_at": "2026-12-30T20:08:47Z",
+   "id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "kind": "stock",
+   "max_milli": null,
+   "product_category": "封边",
+   "product_id": "941ffe46-a255-47da-a5f0-94590a89670c",
+   "product_name": "货品封边条",
+   "reorder_milli": 0,
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "unit": "米",
+   "variant": null
+  },
+  {
+   "attrs": null,
+   "barcode": null,
+   "code": "HINGE-2",
+   "created_at": "2026-12-30T20:08:47Z",
+   "id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "kind": "stock",
+   "max_milli": null,
+   "product_category": "五金",
+   "product_id": "4e115a75-ad79-47a5-b0f1-b8b36a706697",
+   "product_name": "铰链",
+   "reorder_milli": 0,
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "unit": "个",
+   "variant": null
+  },
+  {
+   "attrs": null,
+   "barcode": null,
+   "code": "PLY-18",
+   "created_at": "2026-12-30T20:08:46Z",
+   "id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "kind": "stock",
+   "max_milli": null,
+   "product_category": "板材",
+   "product_id": "9f052713-8056-4779-a61b-8e3731d8c460",
+   "product_name": "货品夹板",
+   "reorder_milli": 0,
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "unit": "张",
+   "variant": null
+  }
+ ],
+ "stock": [
+  {
+   "available": 0,
+   "code": "CAB-01",
+   "committable": 0,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 0,
+   "on_hand_milli": 0,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "unit": "个",
+   "updated_at": null,
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517",
+   "warehouse_name": "原料仓"
+  },
+  {
+   "available": 15,
+   "code": "CAB-01",
+   "committable": 15,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 15,
+   "on_hand_milli": 15000,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "unit": "个",
+   "updated_at": "2026-12-30T20:09:42Z",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e",
+   "warehouse_name": "成品仓"
+  },
+  {
+   "available": 260,
+   "code": "EDGE-1",
+   "committable": 260,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 260,
+   "on_hand_milli": 260000,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "unit": "米",
+   "updated_at": "2026-12-30T20:08:54Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517",
+   "warehouse_name": "原料仓"
+  },
+  {
+   "available": 0,
+   "code": "EDGE-1",
+   "committable": 0,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 0,
+   "on_hand_milli": 0,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "unit": "米",
+   "updated_at": null,
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e",
+   "warehouse_name": "成品仓"
+  },
+  {
+   "available": 160,
+   "code": "HINGE-2",
+   "committable": 160,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 160,
+   "on_hand_milli": 160000,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "unit": "个",
+   "updated_at": "2026-12-30T20:08:54Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517",
+   "warehouse_name": "原料仓"
+  },
+  {
+   "available": 0,
+   "code": "HINGE-2",
+   "committable": 0,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 0,
+   "on_hand_milli": 0,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "unit": "个",
+   "updated_at": null,
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e",
+   "warehouse_name": "成品仓"
+  },
+  {
+   "available": 81,
+   "code": "PLY-18",
+   "committable": 81,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 81,
+   "on_hand_milli": 81000,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "unit": "张",
+   "updated_at": "2026-12-30T20:08:54Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517",
+   "warehouse_name": "原料仓"
+  },
+  {
+   "available": 0,
+   "code": "PLY-18",
+   "committable": 0,
+   "in_transit": 0,
+   "in_transit_milli": 0,
+   "on_hand": 0,
+   "on_hand_milli": 0,
+   "reserved": 0,
+   "reserved_milli": 0,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "unit": "张",
+   "updated_at": null,
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e",
+   "warehouse_name": "成品仓"
+  }
+ ],
+ "orders": [
+  {
+   "created_at": "2026-12-30T20:09:42Z",
+   "created_by": "老板",
+   "due": 1500,
+   "due_cents": 150000,
+   "external_ref": null,
+   "id": "c89f04eb-a803-43f8-bb56-e2d974806445",
+   "idempotency_key": null,
+   "note": null,
+   "paid": 0,
+   "paid_cents": 0,
+   "partner_id": "11f5b8d9-5f11-4b01-96df-c3d9b6cf052b",
+   "partner_name": "多伦多厨房汇",
+   "ruleSnapshot": {
+    "countryCode": "",
+    "effectiveDate": null,
+    "taxName": "HST",
+    "taxRate": 13,
+    "version": 0
+   },
+   "shortage_note": null,
+   "status": "completed",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "to_warehouse_id": null,
+   "total": 1500,
+   "total_cents": 150000,
+   "type": "sales",
+   "updated_at": "2026-12-30T20:09:42Z",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e"
+  },
+  {
+   "created_at": "2026-12-30T20:08:49Z",
+   "created_by": "老板",
+   "due": 300,
+   "due_cents": 30000,
+   "external_ref": null,
+   "id": "ddbd9690-0af3-4460-b1e7-cb9ee0a7d014",
+   "idempotency_key": null,
+   "note": null,
+   "paid": 0,
+   "paid_cents": 0,
+   "partner_id": "7af2b4f8-3431-4e70-9d55-a8667e94c94b",
+   "partner_name": "华联板材",
+   "ruleSnapshot": {
+    "countryCode": "",
+    "effectiveDate": null,
+    "taxName": "HST",
+    "taxRate": 13,
+    "version": 0
+   },
+   "shortage_note": null,
+   "status": "completed",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "to_warehouse_id": null,
+   "total": 300,
+   "total_cents": 30000,
+   "type": "purchase",
+   "updated_at": "2026-12-30T20:08:49Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "created_at": "2026-12-30T20:08:49Z",
+   "created_by": "老板",
+   "due": 1000,
+   "due_cents": 100000,
+   "external_ref": null,
+   "id": "d3f6d3a2-7258-41f2-be55-b03838173032",
+   "idempotency_key": null,
+   "note": null,
+   "paid": 0,
+   "paid_cents": 0,
+   "partner_id": "7af2b4f8-3431-4e70-9d55-a8667e94c94b",
+   "partner_name": "华联板材",
+   "ruleSnapshot": {
+    "countryCode": "",
+    "effectiveDate": null,
+    "taxName": "HST",
+    "taxRate": 13,
+    "version": 0
+   },
+   "shortage_note": null,
+   "status": "completed",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "to_warehouse_id": null,
+   "total": 1000,
+   "total_cents": 100000,
+   "type": "purchase",
+   "updated_at": "2026-12-30T20:08:49Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "created_at": "2026-12-30T20:08:49Z",
+   "created_by": "老板",
+   "due": 5000,
+   "due_cents": 500000,
+   "external_ref": null,
+   "id": "0e8b419d-88c7-40b3-be84-8bd27b8c1617",
+   "idempotency_key": null,
+   "note": null,
+   "paid": 0,
+   "paid_cents": 0,
+   "partner_id": "7af2b4f8-3431-4e70-9d55-a8667e94c94b",
+   "partner_name": "华联板材",
+   "ruleSnapshot": {
+    "countryCode": "",
+    "effectiveDate": null,
+    "taxName": "HST",
+    "taxRate": 13,
+    "version": 0
+   },
+   "shortage_note": null,
+   "status": "completed",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "to_warehouse_id": null,
+   "total": 5000,
+   "total_cents": 500000,
+   "type": "purchase",
+   "updated_at": "2026-12-30T20:08:49Z",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  }
+ ],
+ "workOrders": [
+  {
+   "completedAt": "2026-12-30T20:08:54Z",
+   "completedMilli": 20000,
+   "completedQty": 20,
+   "createdAt": "2026-12-30T20:08:54Z",
+   "finishedSkuCode": "CAB-01",
+   "finishedSkuId": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "finishedWarehouseId": "c43e6a23-7174-43f1-9472-c008d99da15e",
+   "id": "56616848-7699-4317-ab52-d87d98828441",
+   "issuedLines": [
+    {
+     "costCents": 48000,
+     "issuedMilli": 240000,
+     "issuedQty": 240,
+     "materialSkuCode": "EDGE-1",
+     "materialSkuId": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+     "unit": "米"
+    },
+    {
+     "costCents": 6000,
+     "issuedMilli": 40000,
+     "issuedQty": 40,
+     "materialSkuCode": "HINGE-2",
+     "materialSkuId": "4daea938-483a-4db5-b443-31855be86bf2",
+     "unit": "个"
+    },
+    {
+     "costCents": 85000,
+     "issuedMilli": 17000,
+     "issuedQty": 17,
+     "materialSkuCode": "PLY-18",
+     "materialSkuId": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+     "unit": "张"
+    }
+   ],
+   "issuedMaterialsCostCents": 139000,
+   "laborCents": 80000,
+   "materialWarehouseId": null,
+   "materialsCostCents": 139000,
+   "overheadCents": 20000,
+   "plannedMilli": 20000,
+   "plannedQty": 20,
+   "requiredLines": [
+    {
+     "materialSkuCode": "EDGE-1",
+     "materialSkuId": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+     "qtyPerUnitMilli": 12000,
+     "requiredMilli": 240000,
+     "requiredQty": 240,
+     "unit": "米",
+     "warehouseId": "f55faee6-815d-49df-b965-551ec2a0f517"
+    },
+    {
+     "materialSkuCode": "HINGE-2",
+     "materialSkuId": "4daea938-483a-4db5-b443-31855be86bf2",
+     "qtyPerUnitMilli": 2000,
+     "requiredMilli": 40000,
+     "requiredQty": 40,
+     "unit": "个",
+     "warehouseId": "f55faee6-815d-49df-b965-551ec2a0f517"
+    },
+    {
+     "materialSkuCode": "PLY-18",
+     "materialSkuId": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+     "qtyPerUnitMilli": 800,
+     "requiredMilli": 16000,
+     "requiredQty": 16,
+     "unit": "张",
+     "warehouseId": "f55faee6-815d-49df-b965-551ec2a0f517"
+    }
+   ],
+   "status": "completed",
+   "totalCostCents": 239000,
+   "unitCostCents": 11950,
+   "updatedAt": "2026-12-30T20:08:54Z",
+   "workOrderNo": "WO-20261230-1"
+  }
+ ],
+ "closes": [
+  {
+   "books_receipt_id": null,
+   "close_no": "DC-20261230",
+   "created_at": "2026-12-30T20:09:43Z",
+   "date": "2026-12-30",
+   "id": "b7e37bfe-a026-4e65-955d-5e56540005b5",
+   "idempotency_key": "stock:7abb17d6-21a8-4bbc-b2a3-537b05730b47:DC-20261230",
+   "last_error": null,
+   "order_ids": [
+    "c89f04eb-a803-43f8-bb56-e2d974806445"
+   ],
+   "payload": {
+    "amounts": {
+     "delivery_fee_cents": 0,
+     "discount_cents": 0,
+     "goods_subtotal_cents": 150000,
+     "tax_cents": 0,
+     "tip_cents": 0,
+     "total_cents": 150000
+    },
+    "close_no": "DC-20261230",
+    "currency": "CAD",
+    "generated_at": "2026-12-30T20:09:43Z",
+    "idempotency_key": "stock:7abb17d6-21a8-4bbc-b2a3-537b05730b47:DC-20261230",
+    "mart_order_count": 0,
+    "notes": [
+     "租户未配置时区，按 UTC 口径汇总当日已完成销售订单。",
+     "其中 1 单为非线上订单，无配送费与税额拆分，税额以 Mart 线上订单实收税额为准。"
+    ],
+    "order_count": 1,
+    "orders": [
+     {
+      "lines": [
+       {
+        "line_cost_cents": 59750,
+        "qty": 5,
+        "sku_code": "CAB-01"
+       }
+      ],
+      "order_no": "c89f04eb-a803-43f8-bb56-e2d974806445",
+      "total_cents": 150000
+     }
+    ],
+    "other_order_count": 1,
+    "period": {
+     "date": "2026-12-30",
+     "timezone": "UTC"
+    },
+    "production": {
+     "completed": [
+      {
+       "finished_sku_code": "CAB-01",
+       "labor_cents": 80000,
+       "materials_cost_cents": 139000,
+       "overhead_cents": 20000,
+       "qty": 20,
+       "total_cost_cents": 239000,
+       "unit_cost_cents": 11950,
+       "work_order_no": "WO-20261230-1"
+      }
+     ],
+     "scrap": [
+      {
+       "cost_cents": 10000,
+       "qty": 2,
+       "reason": "生产损耗",
+       "sku_code": "PLY-18"
+      }
+     ]
+    },
+    "schema": "openbizstock.daily-close/v1",
+    "store": {
+     "name": "橱柜工厂",
+     "tenant_ref": "7abb17d6-21a8-4bbc-b2a3-537b05730b47"
+    }
+   },
+   "sent_at": null,
+   "status": "draft",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "updated_at": "2026-12-30T20:09:43Z"
+  }
+ ],
+ "costs": {
+  "CAB-01": {
+   "skuCode": "CAB-01",
+   "skuId": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "source": "work_order:WO-20261230-1",
+   "unitCostCents": 11950
+  },
+  "EDGE-1": {
+   "skuCode": "EDGE-1",
+   "skuId": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "source": "purchase",
+   "unitCostCents": 200
+  },
+  "HINGE-2": {
+   "skuCode": "HINGE-2",
+   "skuId": "4daea938-483a-4db5-b443-31855be86bf2",
+   "source": "purchase",
+   "unitCostCents": 150
+  },
+  "PLY-18": {
+   "skuCode": "PLY-18",
+   "skuId": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "source": "purchase",
+   "unitCostCents": 5000
+  }
+ },
+ "boms": {
+  "CAB-01": {
+   "createdAt": "2026-12-30T20:08:54Z",
+   "finishedSkuCode": "CAB-01",
+   "finishedSkuId": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "id": "e9d198c0-39f3-42e0-803f-51374c9801b9",
+   "lines": [
+    {
+     "materialSkuCode": "EDGE-1",
+     "materialSkuId": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+     "qtyPerUnit": 12,
+     "qtyPerUnitMilli": 12000,
+     "unit": "米"
+    },
+    {
+     "materialSkuCode": "HINGE-2",
+     "materialSkuId": "4daea938-483a-4db5-b443-31855be86bf2",
+     "qtyPerUnit": 2,
+     "qtyPerUnitMilli": 2000,
+     "unit": "个"
+    },
+    {
+     "materialSkuCode": "PLY-18",
+     "materialSkuId": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+     "qtyPerUnit": 0.8,
+     "qtyPerUnitMilli": 800,
+     "unit": "张"
+    }
+   ],
+   "updatedAt": "2026-12-30T20:08:54Z"
+  }
+ },
+ "moves": [
+  {
+   "actor": "老板",
+   "bucket": "reserved",
+   "created_at": "2026-12-30T20:09:42Z",
+   "id": "e8ff42a0-40ee-46a8-8422-731b23342748",
+   "kind": "release",
+   "location_id": null,
+   "order_id": "c89f04eb-a803-43f8-bb56-e2d974806445",
+   "qty_milli": -5000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:09:42Z",
+   "id": "70799152-1cae-4460-9f3d-29967022db2d",
+   "kind": "issue",
+   "location_id": null,
+   "order_id": "c89f04eb-a803-43f8-bb56-e2d974806445",
+   "qty_milli": -5000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e"
+  },
+  {
+   "actor": "老板",
+   "bucket": "reserved",
+   "created_at": "2026-12-30T20:09:42Z",
+   "id": "7d17913f-df39-4e73-9897-b1c635c705c1",
+   "kind": "reserve",
+   "location_id": null,
+   "order_id": "c89f04eb-a803-43f8-bb56-e2d974806445",
+   "qty_milli": 5000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:54Z",
+   "id": "236fb419-f936-44d4-a6e2-abe981b42f27",
+   "kind": "production_in",
+   "location_id": null,
+   "order_id": "56616848-7699-4317-ab52-d87d98828441",
+   "qty_milli": 20000,
+   "reason": "工单 WO-20261230-1 完工入库",
+   "reversal_of": null,
+   "sku_id": "36e7f732-eadb-48a8-8011-9f35aa343d2b",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "c43e6a23-7174-43f1-9472-c008d99da15e"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:54Z",
+   "id": "954f7565-a631-454f-a65c-b18a2ff8116d",
+   "kind": "production_scrap",
+   "location_id": null,
+   "order_id": "56616848-7699-4317-ab52-d87d98828441",
+   "qty_milli": -2000,
+   "reason": "生产损耗",
+   "reversal_of": null,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:54Z",
+   "id": "6f6b6017-f9fb-41a4-82df-1a9ab25919fb",
+   "kind": "production_issue",
+   "location_id": null,
+   "order_id": "56616848-7699-4317-ab52-d87d98828441",
+   "qty_milli": -17000,
+   "reason": "工单 WO-20261230-1 领料",
+   "reversal_of": null,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:54Z",
+   "id": "e8b5be1d-736b-4e3c-959c-4903d68aad22",
+   "kind": "production_issue",
+   "location_id": null,
+   "order_id": "56616848-7699-4317-ab52-d87d98828441",
+   "qty_milli": -40000,
+   "reason": "工单 WO-20261230-1 领料",
+   "reversal_of": null,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:54Z",
+   "id": "b235e7db-5a96-4165-946d-a5cbc44a8ffb",
+   "kind": "production_issue",
+   "location_id": null,
+   "order_id": "56616848-7699-4317-ab52-d87d98828441",
+   "qty_milli": -240000,
+   "reason": "工单 WO-20261230-1 领料",
+   "reversal_of": null,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "e507eab6-987d-4216-8f1f-ac9f858fb87c",
+   "kind": "receipt",
+   "location_id": null,
+   "order_id": "ddbd9690-0af3-4460-b1e7-cb9ee0a7d014",
+   "qty_milli": 200000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "c7e64b80-cd70-437f-810a-0559e0fe3cc6",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "ddbd9690-0af3-4460-b1e7-cb9ee0a7d014",
+   "qty_milli": -200000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "57410a6a-31a0-4b9a-aeb0-a0e26ac7edcc",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "ddbd9690-0af3-4460-b1e7-cb9ee0a7d014",
+   "qty_milli": 200000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "4daea938-483a-4db5-b443-31855be86bf2",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "932d069e-9225-46e2-be66-2099b6c2eedc",
+   "kind": "receipt",
+   "location_id": null,
+   "order_id": "d3f6d3a2-7258-41f2-be55-b03838173032",
+   "qty_milli": 500000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "b257ed35-245b-4965-aa45-c54d71101b4e",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "d3f6d3a2-7258-41f2-be55-b03838173032",
+   "qty_milli": -500000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "98460b24-d7b9-4a04-ae17-b414f9ef1556",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "d3f6d3a2-7258-41f2-be55-b03838173032",
+   "qty_milli": 500000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "02d74126-06d3-4e61-9e3c-efed26f44bf5",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "on_hand",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "1ca34206-9e15-4aa6-bcba-667afdc62ee3",
+   "kind": "receipt",
+   "location_id": null,
+   "order_id": "0e8b419d-88c7-40b3-be84-8bd27b8c1617",
+   "qty_milli": 100000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "b5b19767-40c3-4170-80eb-0563ec67411c",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "0e8b419d-88c7-40b3-be84-8bd27b8c1617",
+   "qty_milli": -100000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  },
+  {
+   "actor": "老板",
+   "bucket": "in_transit",
+   "created_at": "2026-12-30T20:08:49Z",
+   "id": "e1ac60fb-4c05-4c9a-a63c-cc8894dcd087",
+   "kind": "in_transit",
+   "location_id": null,
+   "order_id": "0e8b419d-88c7-40b3-be84-8bd27b8c1617",
+   "qty_milli": 100000,
+   "reason": null,
+   "reversal_of": null,
+   "sku_id": "db5e6d8f-1e4e-4878-9037-3b6e472d21aa",
+   "tenant_id": "7abb17d6-21a8-4bbc-b2a3-537b05730b47",
+   "warehouse_id": "f55faee6-815d-49df-b965-551ec2a0f517"
+  }
+ ]
+}

@@ -5,6 +5,7 @@ members = [
   "crates/stock-app",
   "crates/stock-store-sqlite",
   "crates/stock-pack-cabinet",
+    "crates/stock-ios-bridge",
   "crates/stock-server",
 ]
 

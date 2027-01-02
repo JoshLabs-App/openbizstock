@@ -29,7 +29,7 @@ Rust 工作区，五个 crate，依赖只许向下，`scripts/check-deps.sh` 在
 
 ## 三、接入面
 
-- **REST API** 是真相接口：租户、用户、API 钥匙、往来单位、商品/SKU、仓库与库位、价格表、库存查询/调整/冲正、流水、预警、订单（建单/改行/确认/发货/收货/取消）、提议（列表/新建/批准/驳回）、单位换算、收款、欠款、提醒、审计、规则包、账本联动状态；另有橱柜包路由（可承诺量、经销商价、目录/经销商同步、建单）。
+- **REST API** 是真相接口：租户、用户、API 钥匙、往来单位、商品/SKU、仓库与库位、价格表、库存查询/调整/冲正、流水、预警、订单（建单/改行/确认/发货/收货/取消）、提议（列表/新建/批准/驳回）、单位换算、收款、欠款、提醒、审计、规则包、账本联动状态；另有橱柜包路由（可承诺量、经销商价、目录/经销商同步、建单）与 OpenBizMart 入店订单对接面（`/inbound/orders`，店铺凭证鉴权）。
 - **MCP**（stdio，rmcp 薄适配，与 REST 共用同一套内核逻辑）恰好六个工具：只读 `search_items`、`get_availability`、`get_order`、`list_proposals`；提议 `propose_order`、`propose_stock_adjustment`。确认不在 MCP 内。
 - **管理台**：单页 `admin.html` 随二进制交付，聊天主页为第一入口（AI 助理汇报、提议卡确认），工具页为今天/商品/订单/出入库/更多五格。
 - **Android 壳**：内嵌 aarch64 Rust 服务二进制，绑定 127.0.0.1，WebView 载管理台；桌面为同一二进制直接运行。
@@ -46,7 +46,7 @@ Rust 工作区，五个 crate，依赖只许向下，`scripts/check-deps.sh` 在
 - 当前存储：SQLite 单文件（自托管与官方云初期）。访问层已按 trait 隔离，迁 Postgres 的触发条件：单租户写入排队持续超限、多实例并发写、或官方云租户规模需要集中备份与审计时。
 - 备份：`scripts/backup.sh`（VACUUM INTO 一致性备份）/ `scripts/restore.sh`，细则见 `docs/backup-restore.md`。
 - 行业包扩展缝（已预留，不预建）：订单行属性 JSON + 包校验、拆单/BOM 引用、单位换算、订单外部引用、变体矩阵、往来单位类型与层级。明确不预留：完整 WMS、MRP、批次/序列号全流程、多币种财务（属 OpenBizBooks 边界）、通用工作流引擎、插件市场。
-- 与兄弟软件的边界：OpenBizBooks 管钱账（会计事实），OpenBizStock 管货账（业务事实）；联动走同步提议 + 确认，不双重记账。员工主档由 OpenBizHR 建档，Stock 的岗位/权限只引用同一员工 ID，不在 Stock 另存一份员工数据（联动对接中）。
+- 与兄弟软件的边界：OpenBizBooks 管钱账（会计事实），OpenBizStock 管货账（业务事实）；联动走同步提议 + 确认，不双重记账。员工主档由 OpenBizHR 建档，Stock 的岗位/权限只引用同一员工 ID（见 `docs/hr-sync.md`），不在 Stock 另存一份员工数据。
 
 ## 六、发布通道
 

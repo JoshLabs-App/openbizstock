@@ -1,0 +1,57 @@
+{
+  "order_no": "OBM-20261229-E2EMB1",
+  "store_id": "maple-bridge",
+  "fulfillment": "delivery",
+  "slot": {
+    "date": "2026-12-30",
+    "start": "12:00",
+    "end": "16:00"
+  },
+  "customer": {
+    "name": "测试顾客",
+    "phone": "416-555-0100",
+    "address": "100 示例大道, Mississauga, ON"
+  },
+  "accept_substitutes": true,
+  "notes": null,
+  "items": [
+    {
+      "sku": "FB-3005",
+      "name": "老干妈香辣脆油辣椒",
+      "spec": "210 g / 瓶",
+      "qty": 2,
+      "unit_price_cents": 379,
+      "line_total_cents": 758
+    },
+    {
+      "sku": "FB-3002",
+      "name": "五常大米 稻花香2号",
+      "spec": "10 lb / 袋",
+      "qty": 1,
+      "unit_price_cents": 1699,
+      "line_total_cents": 1699
+    },
+    {
+      "sku": "FB-3001",
+      "name": "金龙鱼黄金比例调和油",
+      "spec": "5 L / 桶",
+      "qty": 1,
+      "unit_price_cents": 1899,
+      "line_total_cents": 1899
+    }
+  ],
+  "amounts": {
+    "subtotal_cents": 4356,
+    "delivery_fee_cents": 599,
+    "tax_cents": 99,
+    "tip_cents": 0,
+    "total_cents": 5054,
+    "currency": "CAD"
+  },
+  "payment": {
+    "status": "paid",
+    "provider": "mockpay",
+    "txn_id": "mockpay_e2e_txn_001"
+  },
+  "placed_at": "2026-12-29 20:00:00"
+}

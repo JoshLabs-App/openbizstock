@@ -86,15 +86,20 @@ pub fn router(core: Core<SqliteStore>) -> Router {
             "/health",
             get(|| async { Json(json!({"ok": true, "service": "openbizstock"})) }),
         )
+        // OpenBizMart 对接面：路径与 Mart 侧出单契约一致（不带 /api 前缀），
+        // 鉴权走 x-store-credential 头（每店一把密钥，密钥即定位租户）。
+        .route("/inbound/orders", post(inbound_orders))
+        .route("/stock", get(inbound_stock))
         .route("/api/tenants", post(create_tenant))
         .route("/api/users", get(list_users).post(create_user))
+        .route("/api/users/import", post(import_users))
         .route("/api/api-keys", get(list_keys).post(create_key))
         .route("/api/api-keys/{id}", delete(revoke_key))
         .route("/api/partners", get(list_partners).post(create_partner))
         .route("/api/partners/{id}", get(get_partner))
         .route("/api/products", post(create_product))
         .route("/api/skus", get(list_skus).post(create_sku))
-        .route("/api/skus/{id}", get(get_sku))
+        .route("/api/skus/{id}", get(get_sku).put(update_sku))
         .route(
             "/api/warehouses",
             get(list_warehouses).post(create_warehouse),
@@ -132,9 +137,51 @@ pub fn router(core: Core<SqliteStore>) -> Router {
         .route("/api/reminders", get(get_reminders))
         .route("/api/books/status", get(books_status).post(set_books_link))
         .route(
+            "/api/integrations/books",
+            get(get_books_config).post(set_books_config),
+        )
+        .route(
+            "/api/daily-closes",
+            get(list_daily_closes).post(build_daily_close),
+        )
+        .route("/api/daily-closes/{close_no}", get(get_daily_close))
+        .route("/api/daily-closes/{close_no}/send", post(send_daily_close))
+        .route(
             "/api/config-profile",
             get(get_config_profile).post(set_config_profile),
         )
+        // Production module v1: reads are direct; every action creates a
+        // proposal (guard Propose) and only takes effect when a human
+        // approves it via /api/proposals/{id}/approve.
+        .route("/api/boms", get(list_boms).post(propose_set_bom))
+        .route("/api/boms/{sku_id}", get(get_bom))
+        .route(
+            "/api/work-orders",
+            get(list_work_orders).post(propose_create_work_order),
+        )
+        .route("/api/work-orders/{id}", get(get_work_order))
+        .route(
+            "/api/work-orders/{id}/issue",
+            post(propose_issue_work_order),
+        )
+        .route(
+            "/api/work-orders/{id}/costs",
+            post(propose_work_order_costs),
+        )
+        .route(
+            "/api/work-orders/{id}/complete",
+            post(propose_complete_work_order),
+        )
+        .route(
+            "/api/work-orders/{id}/cancel",
+            post(propose_cancel_work_order),
+        )
+        .route("/api/production/wip", get(get_wip))
+        .route(
+            "/api/scrap-records",
+            get(list_scrap_records).post(propose_record_scrap),
+        )
+        .route("/api/sku-costs/{sku_id}", get(get_sku_cost))
         .route("/api/rule-packs", get(list_rule_packs))
         .route(
             "/api/rule-packs/policy-check",
@@ -207,6 +254,22 @@ async fn create_user(
         b["email"].as_str(),
         b["role"].as_str().unwrap_or("member"),
     )?)
+}
+/// HR sync import: body is {"users": [...]} (a bare JSON array is also
+/// accepted). Rows come from the OpenBizBooks HR export; see docs/hr-sync.md.
+async fn import_users(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    let users: Vec<Value> = if b.is_array() {
+        b.as_array().cloned().unwrap_or_default()
+    } else {
+        b["users"].as_array().cloned().unwrap_or_default()
+    };
+    ok(st.core.import_users(&a, users)?)
 }
 async fn list_keys(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
     ok(json!(st.core.list_api_keys(&auth(&st, &h)?)?))
@@ -292,6 +355,16 @@ async fn get_sku(
     Path(id): Path<String>,
 ) -> Api<Json<Value>> {
     ok(st.core.get_sku(&auth(&st, &h)?, &id)?)
+}
+async fn update_sku(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st.core.update_sku(&a, &id, &b)?)
 }
 async fn create_sku(
     State(st): State<AppState>,
@@ -559,7 +632,34 @@ async fn approve_proposal(
 ) -> Api<Json<Value>> {
     let a = auth(&st, &h)?;
     guard(&a, Scope::Confirm)?;
-    ok(st.core.decide_proposal(&a, &id, true)?)
+    // send_daily_close: approval authorizes the push, but the HTTP call
+    // to OpenBizBooks runs here (blocking thread), never inside the core
+    // write transaction. The outcome is recorded on the close row and
+    // merged into this response so the chat can read it back.
+    let proposal = st.core.get_proposal(&a, &id)?;
+    let mut result = st.core.decide_proposal(&a, &id, true)?;
+    if proposal["type"].as_str() == Some("send_daily_close") {
+        let close_no = proposal["payload"]["closeNo"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let core = st.core.clone();
+        let auth2 = a.clone();
+        let push =
+            tokio::task::spawn_blocking(move || core.send_daily_close(&auth2, &close_no)).await;
+        match push {
+            Ok(Ok(sent)) => {
+                result["push"] = sent;
+            }
+            Ok(Err(e)) => {
+                result["push"] = json!({"ok": false, "error": e.1});
+            }
+            Err(e) => {
+                result["push"] = json!({"ok": false, "error": format!("push task failed: {e}")});
+            }
+        }
+    }
+    ok(result)
 }
 async fn reject_proposal(
     State(st): State<AppState>,
@@ -650,6 +750,38 @@ async fn cabinet_create_order(
     let a = auth(&st, &h)?;
     guard(&a, Scope::Write)?;
     created(cabinet::cabinet_order_draft(&st.core, &a, &b)?)
+}
+
+/// 对接面鉴权：密钥从 x-store-credential 头取，复用现有 api_keys 体系
+/// （哈希存库、可吊销、带 scope）。密钥定位租户 = 每店一个租户一把密钥；
+/// 无头/错密钥 401，权限不足由 guard 返回 403。
+fn store_auth(state: &AppState, headers: &HeaderMap) -> Api<Auth> {
+    let key = headers
+        .get("x-store-credential")
+        .and_then(|v| v.to_str().ok())
+        .filter(|k| !k.is_empty())
+        .ok_or_else(|| ApiErr(CoreError(401, "missing x-store-credential".into())))?;
+    Ok(state.core.authenticate(key)?)
+}
+async fn inbound_orders(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = store_auth(&st, &headers)?;
+    guard(&a, Scope::Write)?;
+    let order = st.core.receive_inbound_order(&a, &b)?;
+    ok(json!({
+        "ok": true,
+        "dedup": order["duplicate"],
+        "orderId": order["id"],
+        "orderNo": order["external_ref"],
+        "status": order["status"],
+    }))
+}
+async fn inbound_stock(State(st): State<AppState>, headers: HeaderMap) -> Api<Json<Value>> {
+    let a = store_auth(&st, &headers)?;
+    ok(json!(st.core.inbound_stock_levels(&a)?))
 }
 
 async fn ai_briefing(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
@@ -863,6 +995,137 @@ pub async fn serve(core: Core<SqliteStore>, port: u16) -> std::io::Result<()> {
     axum::serve(listener, router(core)).await
 }
 
+// ---------- production module v1 ----------
+async fn list_boms(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_boms(&auth(&st, &h)?)?))
+}
+async fn get_bom(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(sku_id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_bom(&auth(&st, &h)?, &sku_id)?)
+}
+async fn propose_set_bom(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "set_bom", &b, None)?)
+}
+async fn list_work_orders(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Query(q): Query<HashMap<String, String>>,
+) -> Api<Json<Value>> {
+    ok(json!(st.core.list_work_orders(
+        &auth(&st, &h)?,
+        q.get("status").map(|x| x.as_str())
+    )?))
+}
+async fn get_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_work_order(&auth(&st, &h)?, &id)?)
+}
+/// Shared helper for the work-order action endpoints: the body is merged
+/// over the path id and filed as a proposal of the given type.
+async fn propose_work_order_action(
+    st: &AppState,
+    h: &HeaderMap,
+    id: &str,
+    ptype: &str,
+    mut b: Value,
+) -> Api<impl IntoResponse> {
+    let a = auth(st, h)?;
+    guard(&a, Scope::Propose)?;
+    if !b.is_object() {
+        b = json!({});
+    }
+    b["workOrderId"] = json!(id);
+    Ok(created(st.core.create_proposal(&a, ptype, &b, None)?))
+}
+async fn propose_create_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "create_work_order", &b, None)?)
+}
+async fn propose_issue_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Option<Json<Value>>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(
+        &st,
+        &h,
+        &id,
+        "issue_work_order",
+        body.map(|Json(b)| b).unwrap_or_else(|| json!({})),
+    )
+    .await
+}
+async fn propose_work_order_costs(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(&st, &h, &id, "set_work_order_costs", b).await
+}
+async fn propose_complete_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Option<Json<Value>>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(
+        &st,
+        &h,
+        &id,
+        "complete_work_order",
+        body.map(|Json(b)| b).unwrap_or_else(|| json!({})),
+    )
+    .await
+}
+async fn propose_cancel_work_order(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Api<impl IntoResponse> {
+    propose_work_order_action(&st, &h, &id, "cancel_work_order", json!({})).await
+}
+async fn get_wip(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(st.core.work_in_progress(&auth(&st, &h)?)?)
+}
+async fn list_scrap_records(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_scrap_records(&auth(&st, &h)?)?))
+}
+async fn propose_record_scrap(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<impl IntoResponse> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Propose)?;
+    created(st.core.create_proposal(&a, "record_scrap", &b, None)?)
+}
+async fn get_sku_cost(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(sku_id): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.sku_cost(&auth(&st, &h)?, &sku_id)?)
+}
+
 async fn list_payments(
     State(st): State<AppState>,
     h: HeaderMap,
@@ -950,4 +1213,58 @@ async fn set_books_link(
         b["connected"].as_bool().unwrap_or(false),
         b["name"].as_str(),
     )?)
+}
+
+// ---------- OpenBizBooks integration + daily closes （日结单） ----------
+async fn get_books_config(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    // Status only: the stored API key is write-only and never returned.
+    ok(st.core.books_config(&auth(&st, &h)?)?)
+}
+async fn set_books_config(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(b): Json<Value>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    ok(st
+        .core
+        .set_books_config(&a, s(&b["endpoint"]), b["apiKey"].as_str())?)
+}
+async fn build_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    body: Option<Json<Value>>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    let date = body
+        .as_ref()
+        .and_then(|Json(b)| b["date"].as_str())
+        .filter(|d| !d.is_empty());
+    ok(st.core.build_daily_close(&a, date)?)
+}
+async fn list_daily_closes(State(st): State<AppState>, h: HeaderMap) -> Api<Json<Value>> {
+    ok(json!(st.core.list_daily_closes(&auth(&st, &h)?)?))
+}
+async fn get_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(close_no): Path<String>,
+) -> Api<Json<Value>> {
+    ok(st.core.get_daily_close(&auth(&st, &h)?, &close_no)?)
+}
+async fn send_daily_close(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Path(close_no): Path<String>,
+) -> Api<Json<Value>> {
+    let a = auth(&st, &h)?;
+    guard(&a, Scope::Write)?;
+    // Blocking HTTP push: keep it off the async runtime threads.
+    let core = st.core.clone();
+    match tokio::task::spawn_blocking(move || core.send_daily_close(&a, &close_no)).await {
+        Ok(res) => ok(res?),
+        Err(e) => Err(ApiErr(CoreError(500, format!("push task failed: {e}")))),
+    }
 }

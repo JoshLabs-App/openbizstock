@@ -1,177 +1,275 @@
 {
- "fixes": [
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "ledger-append-only",
-   "probe": "cargo test：ledger_append_only_and_rebuildable、ledger_rebuild_property、double_reversal_rejected、committable_formula 全绿；scripts/test-flows.sh 演示闭环余额守恒",
-   "title": "通用内核：库存流水只追加（冲正纠错）、库存三桶与可承诺量推导",
-   "version": "0.1.0"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "proposal-confirm-gate",
-   "probe": "cargo test：proposal_books_only_after_confirm、proposal_expiry_hash_and_version、permission_scopes_enforced、cross_tenant_refused；MCP tools/list 核对六工具",
-   "title": "提议 + 人工确认：未确认永不落账，确认不进 MCP，MCP 恰好六个工具，权限五级与跨租户拒绝",
-   "version": "0.1.0"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "cabinet-dealer-price-split",
-   "probe": "cargo test：cabinet_loop、cabinet_pack_validation、price_snapshot_pinned、unit_conversion",
-   "title": "橱柜行业包：设计拆单成规格行、经销商价计算、价格快照钉单",
-   "version": "0.1.0"
-  },
-  {
-   "channels": [
-    "app",
-    "site"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "dejargon-and-downloads",
-   "probe": "scripts/check.py 页面契约禁词零命中；scripts/post-deploy-check.sh 四平台下载直链可达",
-   "title": "老板页去术语（连接改为复制连接信息）+ 官网四平台下载直链与友好文件名",
-   "version": "0.1.9–0.1.10"
-  },
-  {
-   "channels": [
-    "app",
-    "site"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "logo-font-solid-color",
-   "probe": "管理台与官网源码 grep gradient 零残留；页面契约版本号单源；发后实拍顶栏取色",
-   "title": "图标专用 S 标志（界面内不出现）、CX Digits 数字字体、偏蓝系列色 #4E4BD6、顶栏纯色无渐变",
-   "version": "0.1.11 / 0.1.17"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "builtin-ai-proposals",
-   "probe": "本机演示闭环：下单确认→发货提醒→发货→收款，欠款数字前后一致；页面契约含 AI 入口条目",
-   "title": "内置 AI 说话办事：建货品/客户/供应商、下单、收款均生成提议卡，确认后才落账；断网回退本地快捷命令与表单",
-   "version": "0.1.12"
-  },
-  {
-   "channels": [
-    "app",
-    "site"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "update-channel",
-   "probe": "scripts/post-deploy-check.sh：version.json 版本等于待发版本；旧版实机/模拟器自动升级一轮且数据保留",
-   "title": "应用内更新通道：打开自动查 version.json，自动下载后弹系统安装框，同版不重复打扰",
-   "version": "0.1.14–0.1.17"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "ai-memory-profile",
-   "probe": "记住/忘掉指令回归；导出包含 aiMemories、导入恢复；跨租户不可见",
-   "title": "AI 档案记忆：习惯沉淀在客户自己库中（ai_memories），可查改删，随导出包携带，租户隔离",
-   "version": "0.1.18"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "config-profile-free-text",
-   "probe": "四国全流程模拟：中国（税率待确认）、新加坡（GST 9%）、柬埔寨（列表外草案）、老挝（自由币种）均可走完",
-   "title": "配置档案为事实源 + 开通对话自由输入理解（国家/币种/税种），列表外国家走草案待核实不编造税率",
-   "version": "0.1.19"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "rule-pack-policy-loop",
-   "probe": "按 docs/rule-pack-policy-loop.md 演练一轮：未确认不升级；确认后新单用新版、旧单仍显示旧版",
-   "title": "国家规则包实时政策更新闭环：检索官方来源→差异提议卡→用户确认才升级版本，历史单保留旧版本快照",
-   "version": "0.1.20"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "onboarding-mutex",
-   "probe": "cargo test：business_proposals_closed_until_onboarding_done；开通中在 AI 抽屉输入国家名只推进开通步数、不生成业务提议",
-   "title": "开通互斥双层锁：未完成开通时六类业务提议在内核一律拒绝（三通道同守），开通答题永不被业务解析截获",
-   "version": "0.1.21"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "chatbar-single-source",
-   "probe": "量测对照 ~/workspace/ui-reference/muse-chatbar/SPEC.md；三处页面实拍为同一组件",
-   "title": "对话栏单源组件（Muse 规格量测对齐），今天页/AI 抽屉/开通问答三处共用",
-   "version": "0.1.21"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "chat-home",
-   "probe": "发后实拍：首屏为汇报卡 + AI 气泡、对话栏固定底部；关键数字与工具页一致",
-   "title": "聊天主页：一进来就是对话流，AI 先汇报，业务数据以卡片进对话流，工具页退到底栏五格",
-   "version": "0.1.22"
-  },
-  {
-   "channels": [
-    "app"
-   ],
-   "commits": [
-    "121725f"
-   ],
-   "id": "chat-multisession",
-   "probe": "发后实拍五项操作各走一遍；切换会话上下文不串话",
-   "title": "多会话聊天：新建/历史/切换/改名/删除、消息复制、重新生成、编辑重发、停止生成、动态快捷问句",
-   "version": "0.1.23"
-  }
- ],
- "note": "已上线修复登记册（发布标准第 3 条，docs/PUBLISH-STANDARD.md）：每个条目的 commit 必须始终是待发 HEAD 的祖先；缺一个就拦发布，防旧盖新。新增线上修复后必须在同批登记（commit 用完整或可唯一识别的短哈希）。probe 写明发后回归怎么验。2026-12-30 GitHub main 的历史整合为单一提交 121725f（v0.1.23 全量快照），v0.1.0–v0.1.23 期间的修复均由该提交承载，故 commits 统一登记 121725f；此后修复按各自真实 commit 登记。",
- "version": 1
+  "fixes": [
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "f009ecc"
+      ],
+      "id": "ledger-append-only",
+      "probe": "cargo test：ledger_append_only_and_rebuildable、ledger_rebuild_property、double_reversal_rejected、committable_formula 全绿；scripts/test-flows.sh 演示闭环余额守恒",
+      "title": "通用内核：库存流水只追加（冲正纠错）、库存三桶与可承诺量推导",
+      "version": "0.1.0"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a"
+      ],
+      "id": "proposal-confirm-gate",
+      "probe": "cargo test：proposal_books_only_after_confirm、proposal_expiry_hash_and_version、permission_scopes_enforced、cross_tenant_refused；MCP tools/list 核对六工具",
+      "title": "提议 + 人工确认：未确认永不落账，确认不进 MCP，MCP 恰好六个工具，权限五级与跨租户拒绝",
+      "version": "0.1.0"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "f009ecc"
+      ],
+      "id": "cabinet-dealer-price-split",
+      "probe": "cargo test：cabinet_loop、cabinet_pack_validation、price_snapshot_pinned、unit_conversion",
+      "title": "橱柜行业包：设计拆单成规格行、经销商价计算、价格快照钉单",
+      "version": "0.1.0"
+    },
+    {
+      "channels": [
+        "app",
+        "site"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "dejargon-and-downloads",
+      "probe": "scripts/check.py 页面契约禁词零命中；scripts/post-deploy-check.sh 四平台下载直链可达",
+      "title": "老板页去术语（连接改为复制连接信息）+ 官网四平台下载直链与友好文件名",
+      "version": "0.1.9–0.1.10"
+    },
+    {
+      "channels": [
+        "app",
+        "site"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "logo-font-solid-color",
+      "probe": "管理台与官网源码 grep gradient 零残留；页面契约版本号单源；发后实拍顶栏取色",
+      "title": "图标专用 S 标志（界面内不出现）、CX Digits 数字字体、偏蓝系列色 #4E4BD6、顶栏纯色无渐变",
+      "version": "0.1.11 / 0.1.17"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a",
+        "4eddecc"
+      ],
+      "id": "builtin-ai-proposals",
+      "probe": "本机演示闭环：下单确认→发货提醒→发货→收款，欠款数字前后一致；页面契约含 AI 入口条目",
+      "title": "内置 AI 说话办事：建货品/客户/供应商、下单、收款均生成提议卡，确认后才落账；断网回退本地快捷命令与表单",
+      "version": "0.1.12"
+    },
+    {
+      "channels": [
+        "app",
+        "site"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "update-channel",
+      "probe": "scripts/post-deploy-check.sh：version.json 版本等于待发版本；旧版实机/模拟器自动升级一轮且数据保留",
+      "title": "应用内更新通道：打开自动查 version.json，自动下载后弹系统安装框，同版不重复打扰",
+      "version": "0.1.14–0.1.17"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a"
+      ],
+      "id": "ai-memory-profile",
+      "probe": "记住/忘掉指令回归；导出包含 aiMemories、导入恢复；跨租户不可见",
+      "title": "AI 档案记忆：习惯沉淀在客户自己库中（ai_memories），可查改删，随导出包携带，租户隔离",
+      "version": "0.1.18"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a"
+      ],
+      "id": "config-profile-free-text",
+      "probe": "四国全流程模拟：中国（税率待确认）、新加坡（GST 9%）、柬埔寨（列表外草案）、老挝（自由币种）均可走完",
+      "title": "配置档案为事实源 + 开通对话自由输入理解（国家/币种/税种），列表外国家走草案待核实不编造税率",
+      "version": "0.1.19"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a"
+      ],
+      "id": "rule-pack-policy-loop",
+      "probe": "按 docs/rule-pack-policy-loop.md 演练一轮：未确认不升级；确认后新单用新版、旧单仍显示旧版",
+      "title": "国家规则包实时政策更新闭环：检索官方来源→差异提议卡→用户确认才升级版本，历史单保留旧版本快照",
+      "version": "0.1.20"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "daf147a"
+      ],
+      "id": "onboarding-mutex",
+      "probe": "cargo test：business_proposals_closed_until_onboarding_done；开通中在 AI 抽屉输入国家名只推进开通步数、不生成业务提议",
+      "title": "开通互斥双层锁：未完成开通时六类业务提议在内核一律拒绝（三通道同守），开通答题永不被业务解析截获",
+      "version": "0.1.21"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "chatbar-single-source",
+      "probe": "量测对照 ~/workspace/ui-reference/muse-chatbar/SPEC.md；三处页面实拍为同一组件",
+      "title": "对话栏单源组件（Muse 规格量测对齐），今天页/AI 抽屉/开通问答三处共用",
+      "version": "0.1.21"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "chat-home",
+      "probe": "发后实拍：首屏为汇报卡 + AI 气泡、对话栏固定底部；关键数字与工具页一致",
+      "title": "聊天主页：一进来就是对话流，AI 先汇报，业务数据以卡片进对话流，工具页退到底栏五格",
+      "version": "0.1.22"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "121725f",
+        "4eddecc"
+      ],
+      "id": "chat-multisession",
+      "probe": "发后实拍五项操作各走一遍；切换会话上下文不串话",
+      "title": "多会话聊天：新建/历史/切换/改名/删除、消息复制、重新生成、编辑重发、停止生成、动态快捷问句",
+      "version": "0.1.23"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "5d1d652"
+      ],
+      "id": "chat-order-pricing",
+      "probe": "对话下单一笔，金额与价目表一致且非零；收货后订单到 completed",
+      "title": "对话下单按默认价目表计价（此前为 $0）+ 收货可完成已发货销售单",
+      "version": "post-0.1.23"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "7a9b1b7"
+      ],
+      "id": "chat-multiline-orders",
+      "probe": "多行下单模拟：行数与金额逐行对上，无静默丢行",
+      "title": "多行对话下单不丢行 + 按短语/品类落仓",
+      "version": "post-0.1.23"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "88659af",
+        "bdc065f"
+      ],
+      "id": "daily-close-books",
+      "probe": "全链核验记录 12/12（见 bdc065f 提交说明）；日结后 Books 侧入账与 Stock 出单逐项对上",
+      "title": "日结单推送 OpenBizBooks：Mart → Stock → Books 全链打通",
+      "version": "post-0.1.23"
+    },
+    {
+      "channels": [
+        "app"
+      ],
+      "commits": [
+        "853afec"
+      ],
+      "id": "production-finished-warehouse",
+      "probe": "production-sim 验收：完工入库落成品仓；查库存返回跨仓合计与分仓明细一致",
+      "title": "生产模块：完工品入成品仓、对话查库存跨仓汇总",
+      "version": "post-0.1.23"
+    },
+    {
+      "id": "site-industry-customization-block",
+      "title": "官网首页与产品内呈现补「为行业做定制」：中英双语定制区块（首屏后）+ 申请表单入口；产品内「更多」页加定制卡（源码，随下一版 App 发布）",
+      "version": "site-2026-12-31",
+      "channels": [
+        "site"
+      ],
+      "commits": [],
+      "probe": "curl 线上 / 与 /zh/ 均 200 且含 id=\"custom\" 区块与指向 #setup-form 的入口；post-deploy-check.sh 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
+    },
+    {
+      "id": "site-family-footer-standard",
+      "title": "按家族站点规范补齐官网页尾标准件：OpenBizAI 品牌归属、四件套兄弟产品（Mart 管单/Stock 管货/HR 管人/Books 管钱，均带官方域名链接）、官方邮箱 mailto 明文、© 2027 OpenBizAI；家族区补 OpenBizMart 与 OpenBizHR 两张卡；CabinetX 链接全站由 cabinetx.app 改为 cabinetx.com；六页（首页/技术页/隐私页 × 中英）同步",
+      "version": "site-2027-01-01",
+      "channels": [
+        "site"
+      ],
+      "commits": [
+        "dc9acb0"
+      ],
+      "probe": "curl 线上六页逐项核对：品牌归属句、四产品链接域名、mailto:hello@openbizbooks.com、© 2027 OpenBizAI 均在，cabinetx.app 计数为 0、cabinetx.com 在两首页各 2 处；页尾五链接逐个实点（四产品官网 200，cabinetx.com 域名正确、根路径当时返回 404 属对方站点状态）；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变；桌面/移动全页截图存 your_files/openbizstock-shots/site-family-footer-*"
+    },
+    {
+      "id": "site-cabinetx-domain-revert",
+      "title": "紧急更正：用户确认 cabinetx.com 不是本方域名（属他人所有），「以 cabinetx.com 为准」口径作废；官网全站 CabinetX 链接由 cabinetx.com 全部改回 cabinetx.app（两首页各 2 处，共 4 处），其余域名未动",
+      "version": "site-2027-01-01",
+      "channels": [
+        "site"
+      ],
+      "commits": [
+        "febc9de"
+      ],
+      "probe": "部署以线上现行 Worker 为底替换，部署后载荷与本地 site/worker.js 逐字一致；线上六页逐页回读：cabinetx.com 计数全站 0，cabinetx.app 在 / 与 /zh/ 各 2 处（href 均为 https://cabinetx.app），技术页/隐私页中英四页无 CabinetX 链接为 0；post-deploy-check.sh --expect-version 0.1.23 全绿；Worker 绑定 AI+SETUP 与兼容日期 2026-01-01 未变"
+    }
+  ],
+  "note": "已上线修复登记册（发布标准第 3 条，docs/PUBLISH-STANDARD.md）：每个条目的 commit 必须始终是待发 HEAD 的祖先；缺一个就拦发布，防旧盖新。新增线上修复后必须在同批登记（commit 用完整或可唯一识别的短哈希）。probe 写明发后回归怎么验。历史说明：2026-12-30 GitHub main 曾以快照提交 121725f（v0.1.23 全量快照）承载 v0.1.0–v0.1.23 期间修复，本地线同期以自身提交承载同一批修复；2027-01-01 两套历史正式合并为一条，两边提交均为现 main 的祖先，各条目 commits 已并集登记两边的承载提交；此后修复按各自真实 commit 登记。",
+  "version": 1
 }
