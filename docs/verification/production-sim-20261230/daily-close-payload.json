@@ -1,0 +1,65 @@
+{
+ "amounts": {
+  "delivery_fee_cents": 0,
+  "discount_cents": 0,
+  "goods_subtotal_cents": 150000,
+  "tax_cents": 0,
+  "tip_cents": 0,
+  "total_cents": 150000
+ },
+ "close_no": "DC-20261230",
+ "currency": "CAD",
+ "generated_at": "2026-12-30T20:09:43Z",
+ "idempotency_key": "stock:7abb17d6-21a8-4bbc-b2a3-537b05730b47:DC-20261230",
+ "mart_order_count": 0,
+ "notes": [
+  "租户未配置时区，按 UTC 口径汇总当日已完成销售订单。",
+  "其中 1 单为非线上订单，无配送费与税额拆分，税额以 Mart 线上订单实收税额为准。"
+ ],
+ "order_count": 1,
+ "orders": [
+  {
+   "lines": [
+    {
+     "line_cost_cents": 59750,
+     "qty": 5,
+     "sku_code": "CAB-01"
+    }
+   ],
+   "order_no": "c89f04eb-a803-43f8-bb56-e2d974806445",
+   "total_cents": 150000
+  }
+ ],
+ "other_order_count": 1,
+ "period": {
+  "date": "2026-12-30",
+  "timezone": "UTC"
+ },
+ "production": {
+  "completed": [
+   {
+    "finished_sku_code": "CAB-01",
+    "labor_cents": 80000,
+    "materials_cost_cents": 139000,
+    "overhead_cents": 20000,
+    "qty": 20,
+    "total_cost_cents": 239000,
+    "unit_cost_cents": 11950,
+    "work_order_no": "WO-20261230-1"
+   }
+  ],
+  "scrap": [
+   {
+    "cost_cents": 10000,
+    "qty": 2,
+    "reason": "生产损耗",
+    "sku_code": "PLY-18"
+   }
+  ]
+ },
+ "schema": "openbizstock.daily-close/v1",
+ "store": {
+  "name": "橱柜工厂",
+  "tenant_ref": "7abb17d6-21a8-4bbc-b2a3-537b05730b47"
+ }
+}
